@@ -47,3 +47,7 @@ next-env.d.ts
 
 # Netlify CLI link
 .netlify/
+
+# breakdown spike (python)
+__pycache__/
+/breakdown/spike/out/

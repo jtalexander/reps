@@ -1,0 +1,118 @@
+# RepWon Breakdown: cost spike
+
+Measures the GPU time and cost of running player detection + tracking over one
+game of film on Modal. It does not measure accuracy. Separate from Install (the
+Next.js app in `src/`); nothing here is imported by it.
+
+**Status: not yet run on Modal.** The pipeline was run end to end on CPU with a
+short clip, and the report math was checked with synthetic numbers. The Modal
+app imports and its CLI parses, but no container has been built or started, so
+there are no real numbers yet.
+
+## Run it
+
+```bash
+pip install modal            # the only local dependency
+modal setup                  # once, to log in
+modal run breakdown/spike/modal_app.py --clips-dir /path/to/hudl-game
+```
+
+`--clips-dir` is a folder of `.mp4` files (one game). Start with `--limit 3` to
+check the image builds and the GPU is visible before paying for a full game.
+
+It uploads the clips to a Modal volume, then runs three configs one after
+another, each on its own cold pool of L4 containers with clips in parallel:
+
+| Config | Resolution | Frames |
+|---|---|---|
+| `native_full` | as recorded | every frame |
+| `720p_full` | downscaled to 720 high (never upscaled) | every frame |
+| `720p_10fps` | downscaled to 720 high | every Nth frame, N = round(fps / 10) |
+
+Output lands in `breakdown/spike/out/<run>/` (git-ignored):
+
+- `report.md`: the table (also printed), `report.json`: every per-clip number
+- `<config>/<clip>.json`: per-frame boxes `[x1, y1, x2, y2, confidence, track_id]`,
+  in pixels of the processed size
+- `<config>/<first clip>.annotated.mp4`: one sample video per config
+
+Options: `--configs native_full,720p_10fps`, `--limit N`, `--h100-speedup 4`,
+`--out-dir`. Environment variables (set before `modal run`): `SPIKE_GPU` (L4 or
+H100), `SPIKE_MAX_CONTAINERS` (default 10), `SPIKE_CPU` (4), `SPIKE_MEMORY_GIB`
+(8), `SPIKE_BATCH` (16), `SPIKE_MODEL` (RFDETRMedium).
+
+## What the numbers mean
+
+- **GPU-seconds (processing)**: decode + inference + tracking + JSON writing,
+  summed over containers. **Cost per clip** is its mean times the GPU rate, the
+  marginal cost on a warm container.
+- **GPU-seconds (billed)**: processing plus each container's init (imports,
+  model load, warmup) and its 2 s idle tail. **Cost per game** uses this.
+- **Wall clock**: submit to last clip finished, i.e. total time to finish the
+  game with clips in parallel from a cold start.
+- **Cold start**: median time from submit to a fresh container being ready.
+- **Frames/s processed**: frames through the pipeline per processing second.
+- A second cost column adds CPU and memory, which Modal bills on top of the GPU.
+- Writing the annotated sample video is timed separately and excluded.
+
+**H100 is a projection, not a measurement.** Inference time is divided by an
+assumed speedup (default 4x); decode, tracking and JSON run on CPU and are kept
+as measured. If the report's "Inference share" is low, an H100 costs about 5x
+more per second and buys little. To measure instead:
+`SPIKE_GPU=H100 modal run ...` (the H100 projection rows are then omitted).
+
+Rates are in `costs.py`: L4 $0.000222/s ($0.80/h), H100 $0.001097/s ($3.95/h).
+They were taken from third-party summaries of Modal's pricing page on
+2026-11-28. Check https://modal.com/pricing before quoting the output.
+
+## Models and licenses
+
+| Part | Choice | License |
+|---|---|---|
+| Detector | RF-DETR Medium, stock COCO weights, `person` class only (`rfdetr` 1.12.1) | Apache 2.0 |
+| Tracker | ByteTrack from Roboflow `trackers` 2.7.1 | Apache 2.0 |
+| Boxes/drawing | `supervision` 0.32.3 | MIT |
+| Video decode | OpenCV | Apache 2.0 |
+
+Keep to RF-DETR Nano/Small/Medium/Large. The XL, 2XL, Atto, Femto and Pico
+detection models ship under Roboflow's PML licence, which restricts commercial
+self-hosting; they are only installed by `rfdetr[plus]`, which this does not use.
+Ultralytics YOLO and BoxMOT are AGPL and are not used.
+
+The sample video is encoded by Debian's `ffmpeg` binary with libx264 (GPL),
+called as a separate program. That is fine for a spike; a shipped product
+should pick its encoder deliberately.
+
+## Things to know when reading the results
+
+- RF-DETR resizes every frame to its own input size (576x576 for Medium), so
+  resolution changes decode and resize time, not inference time. Expect
+  `native_full` and `720p_full` to differ mainly in the Decode column.
+- If the film is already 720p or smaller, `native_full` and `720p_full` are the
+  same workload.
+- Frame skipping uses a whole-number stride: 30 fps film gives exactly 10 fps,
+  25 fps gives 12.5, 60 gives 10. Skipped frames are still decoded.
+- Decode is on CPU (no NVDEC) and inference is plain PyTorch FP32 (no TensorRT,
+  no half precision). These are the first levers if the cost needs to come down.
+- With more clips than `SPIKE_MAX_CONTAINERS`, clips queue; wall clock then
+  depends on that limit. Modal plans cap concurrent GPUs.
+- Clips stay on the Modal volume `repwon-breakdown-spike` after a run. The
+  script prints the command to delete them.
+
+## If CUDA is not available
+
+The container refuses to run on CPU. If startup fails with "CUDA not
+available", the default PyTorch wheel is built for a newer CUDA than Modal's
+GPU driver supports. In `modal_app.py`, install a matching build before
+`rfdetr`, for example:
+
+```python
+.pip_install("torch", "torchvision", index_url="https://download.pytorch.org/whl/cu128")
+```
+
+## Local smoke test
+
+```bash
+pip install rfdetr==1.12.1 trackers==2.7.1 supervision==0.32.3
+python breakdown/spike/pipeline.py clip.mp4 /tmp/out 720p_10fps
+```
