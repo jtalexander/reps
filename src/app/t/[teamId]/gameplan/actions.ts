@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { customLook, type Side } from "@/domain/matchups";
 import { addToPlan, createPlan, deletePlan, sendPlan, updatePlan } from "@/server/game-plans";
-import { requireCoach } from "@/server/teams";
+import { requireEditor } from "@/shared/access/server";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (err: unknown): { ok: false; error: string } => ({ ok: false, error: err instanceof Error ? err.message : String(err) });
 
 export async function createPlanAction(teamId: string, opponent: string, gameDate: string | null): Promise<Result<{ id: string }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const p = await createPlan(teamId, String(opponent), gameDate ? String(gameDate) : null);
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true, id: p.id };
@@ -21,7 +21,7 @@ export async function createPlanAction(teamId: string, opponent: string, gameDat
 
 export async function updatePlanAction(teamId: string, id: string, patch: Record<string, unknown>): Promise<Result> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await updatePlan(teamId, String(id), patch);
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -37,7 +37,7 @@ export async function lookKeyAction(text: string, side: Side): Promise<Result<{ 
 
 export async function addToPlanAction(teamId: string, id: string, playId: string): Promise<Result> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await addToPlan(teamId, String(id), String(playId));
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -48,7 +48,7 @@ export async function addToPlanAction(teamId: string, id: string, playId: string
 
 export async function deletePlanAction(teamId: string, id: string): Promise<Result> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await deletePlan(teamId, String(id));
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -59,7 +59,7 @@ export async function deletePlanAction(teamId: string, id: string): Promise<Resu
 
 export async function sendPlanAction(teamId: string, id: string): Promise<Result<{ plays: number; name: string }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const r = await sendPlan(teamId, String(id));
     revalidatePath(`/t/${teamId}/gameplan`);
     revalidatePath(`/t/${teamId}/install`);

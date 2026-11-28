@@ -10,7 +10,7 @@ import { uploadPages } from "@/db/schema";
 import { renderPages } from "@/server/ingest";
 import { dispatchJob } from "@/teach/dispatch";
 import { WORKERS, dispatchWorkers, startPlaybookRun, stopPlaybookRun } from "@/teach/playbook-run";
-import { requireCoach } from "@/server/teams";
+import { requireEditor } from "@/shared/access/server";
 import type { Naming } from "@/domain/naming";
 import { saveNaming } from "@/teach/naming";
 import { copyFromTeam } from "@/teach/reuse";
@@ -61,7 +61,7 @@ function parsePages(spec: string, max: number): number[] {
 
 export async function prepareDecodeAction(teamId: string, uploadId: string, spec: string, pageCount: number): Promise<R<{ ids: string[] }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const pages = parsePages(spec, pageCount);
     // split only the pages that haven't been split yet
     const have = new Set(
@@ -93,7 +93,7 @@ async function origin() {
  */
 async function startJob(teamId: string, kind: "decode_page" | "find_gaps" | "write_topic" | "triage" | "naming", ref: string): Promise<R<{ jobId: string }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await aiReady(teamId);
     const job = await newJob(teamId, kind, ref);
     await dispatchJob(job.id, await origin());
@@ -126,7 +126,7 @@ export async function jobStatusAction(
   jobId: string,
 ): Promise<R<{ status: "queued" | "running" | "done" | "failed"; error: string | null; result: Record<string, number> | null }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const s = await jobStatus(teamId, jobId);
     if (s.status === "done") revalidatePath(`/t/${teamId}/teach`);
     return { ok: true, ...s };
@@ -141,7 +141,7 @@ export async function answerGapAction(
   action: { kind: "answer"; text: string } | { kind: "approve" } | { kind: "skip" } | { kind: "reopen" },
 ): Promise<R> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     await answerGap(teamId, gapId, action, user.id);
     return { ok: true };
   } catch (e) {
@@ -155,7 +155,7 @@ export async function reviewLessonAction(
   patch: { status?: "approved" | "rejected" | "draft"; title?: string; body?: string; audience?: string },
 ): Promise<R> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     await reviewLesson(teamId, id, patch, user.id);
     return { ok: true };
   } catch (e) {
@@ -169,7 +169,7 @@ export async function reviewQuestionAction(
   patch: { status?: "approved" | "rejected" | "draft"; prompt?: string; explanation?: string; data?: unknown; audience?: string[]; tier?: "core" | "reserve" },
 ): Promise<R> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     await reviewQuestion(teamId, id, patch, user.id);
     return { ok: true };
   } catch (e) {
@@ -179,7 +179,7 @@ export async function reviewQuestionAction(
 
 export async function renameTopicAction(teamId: string, topicId: string, name: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await renameTopic(teamId, topicId, name);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true };
@@ -190,7 +190,7 @@ export async function renameTopicAction(teamId: string, topicId: string, name: s
 
 export async function mergeTopicsAction(teamId: string, fromId: string, intoId: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await mergeTopics(teamId, fromId, intoId);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true };
@@ -201,7 +201,7 @@ export async function mergeTopicsAction(teamId: string, fromId: string, intoId: 
 
 export async function overrideGradeAction(teamId: string, attemptId: string, correct: boolean): Promise<R> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     await overrideGrade(teamId, attemptId, correct, user.id);
     revalidatePath(`/t/${teamId}/teach/results`);
     return { ok: true };
@@ -218,7 +218,7 @@ export async function approveTopicAction(
   pile: "core" | "reserve" = "core",
 ): Promise<R<{ lessons: number; questions: number }>> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     const r = await approveTopic(
       teamId,
       topicId,
@@ -237,7 +237,7 @@ export async function approveTopicAction(
 /** Approve every suggested answer on a topic's main questions. */
 export async function acceptSuggestionsAction(teamId: string, topicId: string): Promise<R<{ n: number }>> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     const n = await acceptSuggestions(teamId, topicId, user.id);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true, n };
@@ -248,7 +248,7 @@ export async function acceptSuggestionsAction(teamId: string, topicId: string): 
 
 export async function resolveFlagsAction(teamId: string, questionId: string): Promise<R> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     await resolveFlags(teamId, questionId, user.id);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true };
@@ -260,7 +260,7 @@ export async function resolveFlagsAction(teamId: string, questionId: string): Pr
 /** One tap: read every page, find questions, sort, write drafts, all on the server. */
 export async function startPlaybookRunAction(teamId: string, uploadId: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error("Pick a playbook.");
     await aiReady(teamId);
     await startPlaybookRun(teamId, uploadId);
@@ -275,7 +275,7 @@ export async function startPlaybookRunAction(teamId: string, uploadId: string): 
 /** Restart the workers of a run that stopped moving (extra workers just find nothing to do). */
 export async function keepGoingAction(teamId: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await aiReady(teamId);
     await dispatchWorkers(teamId, await origin(), WORKERS);
     return { ok: true };
@@ -286,7 +286,7 @@ export async function keepGoingAction(teamId: string): Promise<R> {
 
 export async function stopPlaybookRunAction(teamId: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await stopPlaybookRun(teamId);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true };
@@ -298,7 +298,7 @@ export async function stopPlaybookRunAction(teamId: string): Promise<R> {
 /** Put a topic in or out of the install the team is learning now. */
 export async function setInstallAction(teamId: string, topicId: string, on: boolean): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     if (!/^[0-9a-f-]{36}$/i.test(topicId)) throw new Error("Topic not found.");
     await setInstall(teamId, topicId, !!on);
     revalidatePath(`/t/${teamId}/teach`);
@@ -311,7 +311,7 @@ export async function setInstallAction(teamId: string, topicId: string, on: bool
 /** Start a new install: take every topic out of it. */
 export async function clearInstallAction(teamId: string): Promise<R> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await clearInstall(teamId);
     revalidatePath(`/t/${teamId}/teach`);
     revalidatePath(`/t/${teamId}/install`);
@@ -324,7 +324,7 @@ export async function clearInstallAction(teamId: string): Promise<R> {
 /** Put plays in or out of this week's install, one by one. */
 export async function setPlaysInstallAction(teamId: string, ids: string[], on: boolean): Promise<R<{ n: number }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const clean = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 300);
     const n = await setPlaysInstall(teamId, clean, !!on);
     revalidatePath(`/t/${teamId}/install`);
@@ -338,7 +338,7 @@ export async function setPlaysInstallAction(teamId: string, ids: string[], on: b
 /** Name this week's install ("Week 7: Eagles"); blank takes the name off. */
 export async function setInstallNameAction(teamId: string, name: string): Promise<R<{ name: string | null }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const saved = await setInstallName(teamId, String(name ?? ""));
     revalidatePath(`/t/${teamId}/install`);
     revalidatePath(`/t/${teamId}/teach`);
@@ -351,7 +351,7 @@ export async function setInstallNameAction(teamId: string, name: string): Promis
 /** Save the coach's edits to the naming rules; `approve` marks them confirmed. */
 export async function saveNamingAction(teamId: string, naming: Naming, approve: boolean): Promise<R<object>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await saveNaming(teamId, naming, approve);
     revalidatePath(`/t/${teamId}/plays/naming`);
     return { ok: true };
@@ -367,7 +367,7 @@ export async function saveNamingAction(teamId: string, naming: Naming, approve: 
  */
 export async function confirmNamingAction(teamId: string, naming: Naming, tree: RouteTree | null): Promise<R<{ routeTree: boolean }>> {
   try {
-    const { user, team } = await requireCoach(teamId);
+    const { user, team } = await requireEditor(teamId);
     await saveNaming(teamId, naming, true);
     // now Reps can read every drawing behind the scenes, so plays are ready before the coach needs them
     await ensureBatchRead(teamId, await origin()).catch((err) => console.error("read batch", teamId, err));
@@ -386,7 +386,7 @@ const TOPIC_ID = /^[0-9a-f-]{36}$/i;
 /** Queue conversion of the install topics' drawings, or of the given topics'. Call again while `left` > 0. */
 export async function convertTopicsAction(teamId: string, which: "install" | string[]): Promise<R<{ queued: number; failed: number; left: number }>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     const pick = which === "install" ? "install" : which.filter((x) => TOPIC_ID.test(x)).slice(0, 100);
     await aiReady(teamId);
     const r = await queueConversions(teamId, pick, await origin());
@@ -400,7 +400,7 @@ export async function convertTopicsAction(teamId: string, which: "install" | str
 /** The coach checked a topic's converted plays side by side: approve them all. */
 export async function approveConvertedTopicAction(teamId: string, topicId: string): Promise<R<{ approved: number }>> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     if (!TOPIC_ID.test(topicId)) throw new Error("That topic wasn't found.");
     const approved = await approveConvertedTopic(teamId, topicId, user.id);
     revalidatePath(`/t/${teamId}/plays/converted`);
@@ -413,7 +413,7 @@ export async function approveConvertedTopicAction(teamId: string, topicId: strin
 /** Throw away one converted play and have Reps read its drawing again. */
 export async function retryConversionAction(teamId: string, playId: string): Promise<R<object>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     if (!TOPIC_ID.test(playId)) throw new Error("That play wasn't found.");
     await aiReady(teamId);
     await retryConversion(teamId, playId, await origin());
@@ -427,7 +427,7 @@ export async function retryConversionAction(teamId: string, playId: string): Pro
 /** Teach only asks about and reviews the install topics (or every topic again). */
 export async function setInstallOnlyAction(teamId: string, on: boolean): Promise<R<object>> {
   try {
-    await requireCoach(teamId);
+    await requireEditor(teamId);
     await setInstallOnly(teamId, on);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true };
@@ -439,9 +439,9 @@ export async function setInstallOnlyAction(teamId: string, on: boolean): Promise
 /** Bring this coach's work over from another of their teams (both must be theirs). */
 export async function copyFromTeamAction(teamId: string, fromTeamId: string): Promise<R<{ topics: number; answers: number; lessons: number; questions: number; naming: number }>> {
   try {
-    const { user } = await requireCoach(teamId);
+    const { user } = await requireEditor(teamId);
     if (!/^[0-9a-f-]{36}$/i.test(fromTeamId)) throw new Error("Pick a team.");
-    await requireCoach(fromTeamId);
+    await requireEditor(fromTeamId);
     const r = await copyFromTeam(fromTeamId, teamId, user.id);
     revalidatePath(`/t/${teamId}/teach`);
     return { ok: true, ...r };

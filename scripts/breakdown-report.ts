@@ -16,7 +16,7 @@ if (!path) {
   process.exit(1);
 }
 const file = MarkFileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-const report = score(file.frames, file.field, file.formations);
+const report = score(file.frames, file.field, file.formations, file.strengthBy);
 
 console.log(`\n${report.frames} frames, ${report.unsolved.length} not finished marking`);
 for (const u of report.unsolved) console.log(`  ${u.frame}: ${u.reason}`);
@@ -46,7 +46,7 @@ if (lineups.length) {
   file.frames.forEach((fr, i) => {
     const s = solveFrame(fr, file.field);
     if (!s.ok || !s.offense.length) return;
-    const a = answers(readPlayers(s.offense, file.formations));
+    const a = answers(readPlayers(s.offense, file.formations, file.strengthBy));
     console.log(`  ${(fr.label || `Frame ${i + 1}`).padEnd(24)} ${FIELDS.map((f) => a[f] ?? "-").join(" | ")}   [fit ${s.fitError.toFixed(2)} yd, ${s.spot.yard_line}, ${s.spot.hash} hash]`);
   });
 

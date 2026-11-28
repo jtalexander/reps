@@ -6,6 +6,7 @@ import { readFormation } from "@/breakdown/rules/formation";
 import { lineupFromRead } from "@/breakdown/rules/lineup";
 import { genericFormation, genericFormationOf, genericPlay } from "@/breakdown/rules/name";
 import { lineupDistance, matchFormation } from "@/breakdown/rules/match";
+import { can, permissionsFor, productOn, STANDARD } from "@/shared/access/permissions";
 import { applyHomography, fromPlayFrame, lateralYards, NFHS_11, solveHomography, spotOf, toPlayFrame, type Homography, type LateralRef, type PlayPoint } from "@/shared/field";
 
 const P = (x: number, y: number): PlayPoint => ({ x, y });
@@ -255,5 +256,58 @@ describe("plain names when nothing of ours fits", () => {
     expect(genericPlay({ players: combo })).toEqual({ play: "HITCH-CORNER", playDir: "" });
     const run = lineup.map((p) => (p.id === "RB" ? { ...p, assignment_type: "carry" as const, path: [[2, 1], [8, 4]] as Array<[number, number]> } : p));
     expect(genericPlay({ players: run })).toEqual({ play: "OUTSIDE RUN", playDir: "RIGHT" });
+  });
+});
+
+describe("strength the way the staff calls it", () => {
+  // two receivers left, a tight end and one receiver right: the count is even, and it is 2x2
+  const twinsOverTight = [...LINE, P(3.9, -0.4), P(14, -1.8), P(-16, -0.3), P(-9, -1.8), P(0, -5), P(1.6, -5)];
+  // three receivers left, a lone tight end right
+  const tripsAwayFromTight = [...LINE, P(3.9, -0.4), P(-17, -0.3), P(-11, -1.8), P(-6, -1.8), P(0, -5), P(1.6, -5)];
+
+  it("by receivers (the default): more receivers wins, the tight end only breaks a tie", () => {
+    expect(readFormation(twinsOverTight).strength).toBe("right");
+    expect(readFormation(tripsAwayFromTight).strength).toBe("left");
+  });
+
+  it("by tight end: his side is strong even against three receivers", () => {
+    expect(readFormation(tripsAwayFromTight, undefined, "tight_end").strength).toBe("right");
+    // no tight end: falls back to the count
+    expect(readFormation(tripsRight, undefined, "tight_end").strength).toBe("right");
+  });
+});
+
+describe("roles and what a school has", () => {
+  it("standard roles: the head coach does everything, an assistant can't print, view only changes nothing", () => {
+    expect(can("owner", "team.manage")).toBe(true);
+    expect(can("coordinator", "team.manage")).toBe(false);
+    expect(can("coordinator", "playbook.print")).toBe(true);
+    expect(can("coach", "playbook.edit")).toBe(true);
+    expect(can("coach", "playbook.print")).toBe(false);
+    expect(can("coach", "scout.print")).toBe(false);
+    expect(STANDARD.viewer).toEqual([]);
+  });
+
+  it("a head coach can change a role, but never his own powers or who manages the team", () => {
+    const overrides = { coach: { "playbook.print": true, "team.manage": true }, owner: { "playbook.print": false }, coordinator: { "scout.edit": false } } as const;
+    expect(can("coach", "playbook.print", overrides)).toBe(true);
+    expect(can("coach", "team.manage", overrides)).toBe(false);
+    expect(can("owner", "playbook.print", overrides)).toBe(true);
+    expect(can("coordinator", "scout.edit", overrides)).toBe(false);
+    expect(permissionsFor("viewer", { viewer: { "results.view": true } })).toEqual(["results.view"]);
+  });
+
+  it("products: Install unless turned off, Breakdown only when recorded, trials end, Prospect isn't out", () => {
+    expect(productOn([], "install", "2026-11-28")).toBe(true);
+    expect(productOn([], "breakdown", "2026-11-28")).toBe(false);
+    const rows = [
+      { product: "breakdown" as const, status: "trial" as const, plan: "module" as const, endsOn: "2026-12-01" },
+      { product: "install" as const, status: "off" as const, plan: null, endsOn: null },
+      { product: "prospect" as const, status: "active" as const, plan: "bundle" as const, endsOn: null },
+    ];
+    expect(productOn(rows, "breakdown", "2026-11-28")).toBe(true);
+    expect(productOn(rows, "breakdown", "2026-12-02")).toBe(false);
+    expect(productOn(rows, "install", "2026-11-28")).toBe(false);
+    expect(productOn(rows, "prospect", "2026-11-28")).toBe(false);
   });
 });

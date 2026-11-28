@@ -4,7 +4,7 @@
  * on the team except manage coaches and delete all player data (owner only).
  */
 import { randomBytes } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { teamCoaches, teams, users } from "@/db/schema";
 
@@ -39,5 +39,5 @@ export async function joinAsCoach(code: string, userId: string, database: Db = d
 
 /** The owner removes a coach (never the owner). */
 export async function removeCoach(teamId: string, userId: string, database: Db = db) {
-  await database.delete(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, userId), eq(teamCoaches.role, "coach")));
+  await database.delete(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, userId), ne(teamCoaches.role, "owner")));
 }

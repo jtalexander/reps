@@ -2,6 +2,8 @@
 /** Reps admin actions. Each one checks the admin first. */
 import { revalidatePath } from "next/cache";
 import { requireAdmin, setAiAccess, setAiCap } from "@/server/admin";
+import { PLANS, PRODUCT_STATUSES, PRODUCTS, type Plan, type Product, type ProductStatus } from "@/shared/access/permissions";
+import { setTeamProduct } from "@/shared/access/server";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -17,5 +19,21 @@ export async function setAiCapAction(teamId: string, fd: FormData): Promise<void
   if (!UUID.test(teamId)) return;
   const raw = String(fd.get("cap") ?? "").replace(/[^0-9]/g, "");
   await setAiCap(teamId, raw ? Math.min(100000, Number(raw)) : null);
+  revalidatePath("/admin");
+}
+
+/** Record what a school has: each product on, on trial or off, how it was sold, and an end date if there is one. */
+export async function setTeamProductAction(teamId: string, product: string, fd: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const status = String(fd.get("status") ?? "");
+  const plan = String(fd.get("plan") ?? "");
+  const endsOn = String(fd.get("endsOn") ?? "");
+  if (!UUID.test(teamId) || !(PRODUCTS as readonly string[]).includes(product) || !(PRODUCT_STATUSES as readonly string[]).includes(status)) return;
+  await setTeamProduct(
+    teamId,
+    product as Product,
+    { status: status as ProductStatus, plan: (PLANS as readonly string[]).includes(plan) ? (plan as Plan) : null, endsOn: /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? endsOn : null },
+    admin.id,
+  );
   revalidatePath("/admin");
 }

@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getOpponent, getScoutPlay } from "@/breakdown/scout/service";
 import { emptyPlay, isDefense, type PlayData, type Player } from "@/shared/football";
-import { getBlocking, getNaming, listFormations, requireCoach } from "@/shared/teams";
+import { requireProduct } from "@/shared/access/server";
+import { getBlocking, getNaming, listFormations } from "@/shared/teams";
 import { DefenseBuilder } from "../../../plays/build/defense-builder";
 import { PlayBuilder } from "../../../plays/build/play-builder";
 import { nameScoutPlayAction, saveScoutPlayAction } from "../../actions";
@@ -43,7 +44,9 @@ function lineupFrom(raw: unknown): Player[] | null {
 export default async function DrawScoutPlay({ params, searchParams }: PageProps<"/t/[teamId]/scout/[opponentId]/draw">) {
   const { teamId, opponentId } = await params;
   const sp = await searchParams;
-  const { team } = await requireCoach(teamId);
+  const access = await requireProduct(teamId, "breakdown");
+  if (!access.can("scout.edit")) notFound();
+  const { team } = access;
   const opponent = await getOpponent(teamId, opponentId);
   if (!opponent) notFound();
   const [{ naming }, blocking, formations] = await Promise.all([getNaming(teamId), getBlocking(teamId), listFormations(teamId)]);

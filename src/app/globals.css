@@ -269,3 +269,20 @@ body {
     margin: 0.4in;
   }
 }
+
+/* Breakdown has its own color so the two apps are easy to tell apart. */
+[data-product="breakdown"] {
+  --brand: #5ab0ff;
+  --brand-hover: #84c5ff;
+  --brand-ink: #06121f;
+}
+
+/* Shown only on paper: the note a coach or player gets when printing is turned off for them. */
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: block;
+  }
+}

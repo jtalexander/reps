@@ -3,4 +3,4 @@
  * Relative imports on purpose: drizzle-kit reads schema files without the
  * "@/" alias.
  */
-export { teams, users, players } from "../../db/schema";
+export { teams, users, players, teamCoaches } from "../../db/schema";

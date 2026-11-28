@@ -7,6 +7,7 @@ import { requirePlayer } from "@/server/player-session";
 import { contextFor, quizPlays } from "@/server/quiz";
 import { installPlayIds } from "@/teach/install";
 import { scoutInstall } from "@/breakdown/scout/service";
+import { hasProduct } from "@/shared/access/server";
 import { leaveAction, startQuizAction, switchPositionAction } from "./actions";
 import { TeachSection } from "./teach-section";
 
@@ -19,7 +20,7 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
   const thisWeek = await installPlayIds(me.team.id);
   const weekPlays = plays.filter((p) => thisWeek.has(p.id));
   // the opponent's plays the scout team runs this week (cards only, never quizzed)
-  const scoutCards = (await scoutInstall(me.team.id)).length;
+  const scoutCards = (await hasProduct(me.team.id, "breakdown")) ? (await scoutInstall(me.team.id)).length : 0;
   const [due] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(srsItems)

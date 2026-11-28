@@ -6,7 +6,8 @@ import { lookLabel } from "@/domain/matchups";
 import { COVERAGES, type Coverage, type PlayData } from "@/domain/play";
 import { getPlan, installNameFor, planPlays } from "@/server/game-plans";
 import { playbookPlays } from "@/server/playbook";
-import { requireCoach } from "@/server/teams";
+import { notFound } from "next/navigation";
+import { getAccess } from "@/shared/access/server";
 import { getWristband } from "@/server/wristband";
 import { TYPE_LABEL } from "@/teach/install";
 import { PlaySvg } from "@/components/play-svg";
@@ -32,7 +33,10 @@ const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 export default async function Print({ params, searchParams }: PageProps<"/t/[teamId]/plays/print">) {
   const { teamId } = await params;
   const sp = await searchParams;
-  const { team } = await requireCoach(teamId);
+  const access = await getAccess(teamId);
+  // printing the playbook is a permission: a role without it can't open the print pages
+  if (!access.can("playbook.print")) notFound();
+  const { team } = access;
   const format: Format = (FORMATS.map((f) => f[0]) as string[]).includes(String(sp.format)) ? (sp.format as Format) : "cards";
   const plan = typeof sp.plan === "string" ? await getPlan(teamId, sp.plan) : null;
 

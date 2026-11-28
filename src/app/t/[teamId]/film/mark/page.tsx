@@ -1,6 +1,8 @@
 import { MarkClient } from "@/breakdown/marking/mark-client";
 import { listOpponents } from "@/breakdown/scout/service";
-import { listFormations, requireCoach } from "@/shared/teams";
+import { notFound } from "next/navigation";
+import { requireProduct } from "@/shared/access/server";
+import { getNaming, listFormations } from "@/shared/teams";
 
 export const metadata = { title: "Mark a snap" };
 
@@ -11,8 +13,9 @@ export const metadata = { title: "Mark a snap" };
  */
 export default async function MarkSnaps({ params }: PageProps<"/t/[teamId]/film/mark">) {
   const { teamId } = await params;
-  await requireCoach(teamId);
-  const [formations, opponents] = await Promise.all([listFormations(teamId), listOpponents(teamId)]);
+  const access = await requireProduct(teamId, "breakdown");
+  if (!access.can("film.breakdown")) notFound();
+  const [formations, opponents, { naming }] = await Promise.all([listFormations(teamId), listOpponents(teamId), getNaming(teamId)]);
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -21,7 +24,7 @@ export default async function MarkSnaps({ params }: PageProps<"/t/[teamId]/film/
           A test of the formation rules. Open a game video from this computer, stop just before the snap, mark a few painted spots on the field, the ball and the eleven on offense, then say what the formation really was. The video is never uploaded.
         </p>
       </div>
-      <MarkClient teamId={teamId} opponents={opponents.map((o) => ({ id: o.id, label: `${o.name} ${o.season}` }))} formations={formations.map((f) => ({ name: f.name, players: f.players.map(({ id, x, y }) => ({ id, x, y })) }))} />
+      <MarkClient teamId={teamId} strengthBy={naming?.strength_call === "tight_end" ? "tight_end" : "receivers"} opponents={opponents.map((o) => ({ id: o.id, label: `${o.name} ${o.season}` }))} formations={formations.map((f) => ({ name: f.name, players: f.players.map(({ id, x, y }) => ({ id, x, y })) }))} />
     </div>
   );
 }

@@ -190,6 +190,13 @@
       "when": 1795843041347,
       "tag": "0026_breakdown_scout",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795873852737,
+      "tag": "0027_access",
+      "breakpoints": true
     }
   ]
 }

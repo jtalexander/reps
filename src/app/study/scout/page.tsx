@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { scoutInstall } from "@/breakdown/scout/service";
 import { PlaySvg } from "@/components/play-svg";
+import { hasProduct } from "@/shared/access/server";
 import { requirePlayer } from "@/shared/teams";
 
 export const metadata = { title: "Scout team" };
@@ -8,7 +9,7 @@ export const metadata = { title: "Scout team" };
 /** This week's scout cards: the opponent's plays the scout team runs in practice. Cards to look at, never quizzed. */
 export default async function ScoutCards() {
   const me = await requirePlayer();
-  const rows = await scoutInstall(me.team.id);
+  const rows = (await hasProduct(me.team.id, "breakdown")) ? await scoutInstall(me.team.id) : [];
   const groups = [...new Set(rows.map((r) => `${r.opponent} ${r.season}`))];
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">

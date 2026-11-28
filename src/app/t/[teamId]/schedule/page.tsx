@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listGames, listOpponents } from "@/breakdown/scout/service";
-import { requireCoach, teamsForUser } from "@/shared/teams";
+import { requireProduct } from "@/shared/access/server";
+import { teamsForUser } from "@/shared/teams";
 import { GameForm, RemoveGame } from "./game-form";
 
 export const metadata = { title: "Schedule" };
@@ -15,7 +16,9 @@ const where = (h: string) => (h === "home" ? "vs" : h === "away" ? "at" : "vs (n
  */
 export default async function Schedule({ params }: PageProps<"/t/[teamId]/schedule">) {
   const { teamId } = await params;
-  const { user, team } = await requireCoach(teamId);
+  const access = await requireProduct(teamId, "breakdown");
+  const { user, team } = access;
+  const canEdit = access.can("schedule.edit");
   const [games, opponents, mine] = await Promise.all([listGames(teamId), listOpponents(teamId), teamsForUser(user.id)]);
   const others = await Promise.all(mine.filter((t) => t.id !== teamId).map(async (t) => ({ team: t, games: await listGames(t.id) })));
   const today = new Date().toISOString().slice(0, 10);
@@ -36,7 +39,7 @@ export default async function Schedule({ params }: PageProps<"/t/[teamId]/schedu
         )}
         <span className="text-muted">{[g.game.kickoff, g.game.location].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>
       </span>
-      {own && <RemoveGame teamId={teamId} gameId={g.game.id} label={`${g.opponent.name}, ${day(g.game.gameDate)}`} />}
+      {own && canEdit && <RemoveGame teamId={teamId} gameId={g.game.id} label={`${g.opponent.name}, ${day(g.game.gameDate)}`} />}
     </li>
   );
 
@@ -59,10 +62,12 @@ export default async function Schedule({ params }: PageProps<"/t/[teamId]/schedu
         </section>
       )}
 
-      <section className="card flex flex-col gap-3 p-4">
-        <h2 className="text-2xl">Add a game</h2>
-        <GameForm teamId={teamId} opponents={opponents.map((o) => ({ id: o.id, name: o.name, season: o.season }))} season={new Date().getFullYear()} />
-      </section>
+      {canEdit && (
+        <section className="card flex flex-col gap-3 p-4">
+          <h2 className="text-2xl">Add a game</h2>
+          <GameForm teamId={teamId} opponents={opponents.map((o) => ({ id: o.id, name: o.name, season: o.season }))} season={new Date().getFullYear()} />
+        </section>
+      )}
 
       {others.length > 0 && (
         <section className="flex flex-col gap-3">

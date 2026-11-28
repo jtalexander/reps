@@ -5,7 +5,7 @@
  */
 import type { FieldSpec, PlayPoint } from "@/shared/field";
 import { formationKey } from "@/shared/football";
-import { readFormation, type FormationRead } from "../rules/formation";
+import { readFormation, type FormationRead, type StrengthBy } from "../rules/formation";
 import { matchFormation, type FormationMatch, type NamedLineup } from "../rules/match";
 import { solveFrame, type Expected, type MarkedFrame } from "./types";
 
@@ -25,8 +25,8 @@ export interface FrameRead {
   match: FormationMatch | null;
 }
 
-export function readPlayers(offense: PlayPoint[], formations: NamedLineup[]): FrameRead {
-  const read = readFormation(offense);
+export function readPlayers(offense: PlayPoint[], formations: NamedLineup[], strengthBy: StrengthBy = "receivers"): FrameRead {
+  const read = readFormation(offense, undefined, strengthBy);
   return { read, match: matchFormation(read.players, formations) };
 }
 
@@ -64,14 +64,14 @@ export interface Report {
 }
 
 /** Per-field right and wrong counts over every frame a person answered. */
-export function score(frames: MarkedFrame[], spec: FieldSpec, formations: NamedLineup[]): Report {
+export function score(frames: MarkedFrame[], spec: FieldSpec, formations: NamedLineup[], strengthBy: StrengthBy = "receivers"): Report {
   const fields: FieldScore[] = FIELDS.map((field) => ({ field, right: 0, wrong: 0, unverified: 0, misses: [] }));
   const unsolved: Report["unsolved"] = [];
   frames.forEach((frame, i) => {
     const name = frame.label || `Frame ${i + 1}`;
     const solved = solveFrame(frame, spec);
     if (!solved.ok) return void unsolved.push({ frame: name, reason: solved.reason });
-    const r = readPlayers(solved.offense, formations);
+    const r = readPlayers(solved.offense, formations, strengthBy);
     const got = answers(r);
     const conf = confidences(r);
     for (const f of fields) {

@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { LATERAL_LABEL, LATERAL_REFS, NFHS_11, type LateralRef, type PlayPoint } from "@/shared/field";
-import { BACK_SET_LABEL, BACK_SETS, QB_LABEL, type FormationRead, type Role } from "../rules/formation";
+import { BACK_SET_LABEL, BACK_SETS, QB_LABEL, type FormationRead, type Role, type StrengthBy } from "../rules/formation";
 import { lineupFromRead } from "../rules/lineup";
 import type { NamedLineup } from "../rules/match";
 import { answers, confidences, FIELD_LABEL, FIELDS, readPlayers, same, score, type Field } from "./evaluate";
@@ -83,7 +83,7 @@ function TopDown({ read, defense }: { read: FormationRead; defense: PlayPoint[] 
   );
 }
 
-export function MarkClient({ teamId, formations, opponents = [] }: { teamId: string; formations: NamedLineup[]; opponents?: Array<{ id: string; label: string }> }) {
+export function MarkClient({ teamId, formations, opponents = [], strengthBy = "receivers" }: { teamId: string; formations: NamedLineup[]; opponents?: Array<{ id: string; label: string }>; strengthBy?: StrengthBy }) {
   const storeKey = `breakdown-marks-${teamId}`;
   const mounted = useSyncExternalStore(
     noop,
@@ -113,8 +113,8 @@ export function MarkClient({ teamId, formations, opponents = [] }: { teamId: str
   };
 
   const solved = useMemo(() => (frame ? solveFrame(frame, NFHS_11) : null), [frame]);
-  const result = useMemo(() => (solved?.ok && solved.offense.length ? readPlayers(solved.offense, formations) : null), [solved, formations]);
-  const report = useMemo(() => score(frames, NFHS_11, formations), [frames, formations]);
+  const result = useMemo(() => (solved?.ok && solved.offense.length ? readPlayers(solved.offense, formations, strengthBy) : null), [solved, formations, strengthBy]);
+  const report = useMemo(() => score(frames, NFHS_11, formations, strengthBy), [frames, formations, strengthBy]);
 
   const openFile = (file: File | undefined) => {
     if (!file) return;
@@ -177,7 +177,7 @@ export function MarkClient({ teamId, formations, opponents = [] }: { teamId: str
   };
 
   const exportFile = () => {
-    const file = MarkFileSchema.parse({ version: 1, field: NFHS_11, formations: formations.map((f) => ({ name: f.name, players: f.players.map(({ id, x, y }) => ({ id, x, y })) })), frames });
+    const file = MarkFileSchema.parse({ version: 1, field: NFHS_11, strengthBy, formations: formations.map((f) => ({ name: f.name, players: f.players.map(({ id, x, y }) => ({ id, x, y })) })), frames });
     const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
@@ -522,7 +522,7 @@ export function MarkClient({ teamId, formations, opponents = [] }: { teamId: str
                   <p className="text-muted">Opens the play builder with these eleven lined up where you marked them. You draw what each one did.</p>
                 </div>
                 <p className="text-muted">
-                  Receivers count tight ends and wings. Strength is the side with more receivers; a tie goes to the tight end&rsquo;s side. Circles above: L line, TE tight end, W wing, X on the line, S off the line, Q quarterback, B back.
+                  Receivers count tight ends and wings. Strength is called {strengthBy === "tight_end" ? "to the tight end\u2019s side" : "to the side with more receivers"}, as set in your naming rules. Circles above: L line, TE tight end, W wing, X on the line, S off the line, Q quarterback, B back.
                 </p>
               </>
             )}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listOpponents } from "@/breakdown/scout/service";
-import { requireCoach } from "@/shared/teams";
+import { requireProduct } from "@/shared/access/server";
 import { OpponentForm } from "./opponent-form";
 
 export const metadata = { title: "Scout" };
@@ -8,7 +8,8 @@ export const metadata = { title: "Scout" };
 /** Opponents by season, each with their staff and their scout playbook. */
 export default async function Scout({ params }: PageProps<"/t/[teamId]/scout">) {
   const { teamId } = await params;
-  await requireCoach(teamId);
+  const access = await requireProduct(teamId, "breakdown");
+  const canEdit = access.can("scout.edit");
   const opponents = await listOpponents(teamId);
   const thisSeason = new Date().getFullYear();
   const seasons = [...new Set(opponents.map((o) => o.season))];
@@ -45,10 +46,12 @@ export default async function Scout({ params }: PageProps<"/t/[teamId]/scout">) 
           </ul>
         </section>
       ))}
-      <section className="card flex flex-col gap-3 p-4">
-        <h2 className="text-2xl">Add an opponent</h2>
-        <OpponentForm teamId={teamId} opponentId={null} season={thisSeason} />
-      </section>
+      {canEdit && (
+        <section className="card flex flex-col gap-3 p-4">
+          <h2 className="text-2xl">Add an opponent</h2>
+          <OpponentForm teamId={teamId} opponentId={null} season={thisSeason} />
+        </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { DEFENSE_LISTS, NAMING_LIST_LABEL, NAMING_LISTS, type Naming, type NamingList, type Word } from "@/domain/naming";
+import { DEFENSE_LISTS, NAMING_LIST_LABEL, NAMING_LISTS, STRENGTH_CALL_LABEL, STRENGTH_CALLS, type Naming, type NamingList, type StrengthCall, type Word } from "@/domain/naming";
 import { safeCall } from "@/lib/safe-call";
 import { draftNamingAction, saveNamingAction } from "../../teach/actions";
 import { runAndWait } from "../../teach/wait-job";
@@ -106,6 +106,16 @@ export function NamingEditor({ teamId, initial, approvedAt }: { teamId: string; 
           What RIGHT / LEFT tells players
         </label>
         <textarea id="dir-rule" className="input min-h-16" value={n.direction.rule} onChange={(e) => edit({ ...n, direction: { ...n.direction, rule: e.target.value } })} />
+        <label className="label" htmlFor="strength-call">
+          The strong side of a formation is
+        </label>
+        <select id="strength-call" className="input" value={n.strength_call ?? "unknown"} onChange={(e) => edit({ ...n, strength_call: e.target.value as StrengthCall })}>
+          {STRENGTH_CALLS.map((k) => (
+            <option key={k} value={k}>
+              {STRENGTH_CALL_LABEL[k]}
+            </option>
+          ))}
+        </select>
         <label className="label" htmlFor="dir-words">
           Direction words (word = side, one per line)
         </label>

@@ -86,7 +86,12 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
         <button className="btn btn-primary self-start">Save</button>
       </form>
       <section className="card flex flex-col gap-3 p-4">
-        <h2 className="font-semibold">Coaches</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Coaches</h2>
+          <a href={`/t/${teamId}/settings/access`} className="text-sm underline">
+            Roles and what each can do
+          </a>
+        </div>
         <ul className="flex flex-col gap-1 text-sm">
           {coaches.map((c) => (
             <li key={c.userId} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-1.5">
@@ -94,7 +99,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
                 <b>{c.name}</b> <span className="text-muted">{c.email}</span> {c.role === "owner" && <span className="text-xs text-muted">· owner</span>}
                 {c.userId === user.id && <span className="text-xs text-muted"> · you</span>}
               </span>
-              {owner && c.role === "coach" && (
+              {owner && c.role !== "owner" && (
                 <form action={removeCoachAction.bind(null, teamId, c.userId)}>
                   <button className="text-sm text-muted underline">Remove</button>
                 </form>

@@ -643,6 +643,59 @@ Built:
 
 No AI is used for these names; it is matching and rules, so it costs nothing per play.
 
+## 15. Two apps, roles, and what a school has bought (2026-11-28)
+
+Jeremy: Install and Breakdown should look like two apps, sold as a bundle or as modules; standard role rules with the ability to customize; protect the data (players can't print the playbook, some coaches can't); players are viewers and never do film breakdown; little to manage, a lot pre-baked; track what each school has bought; the strength call is made when the playbook is read; the switch includes Prospect marked coming soon.
+
+Built:
+
+- **Two apps.** A switch at the top of every coach page: Install, Breakdown, Prospect (coming soon). Each app has its own name, color and menu. Roster and Settings are in both. Breakdown has a home page (next game, opponents, film).
+- **What a school has** (migration `0027_access`, table `team_products`): per team and product, on / trial / off, sold as bundle / single module / pilot, an optional end date after which access stops by itself, and who set it and when. RepWon sets it on the admin page. A product a school doesn't have shows a lock on the switch and a "not on your plan" page; its actions refuse. Teams that existed before this are recorded as pilots with both apps. A new team has Install only until RepWon turns Breakdown on.
+- **Roles, ready to use**: Head coach, Coordinator, Assistant coach, View only.
+
+  | | Head coach | Coordinator | Assistant | View only |
+  | --- | --- | --- | --- | --- |
+  | Change the playbook, installs, game plans, lessons | yes | yes | yes | no |
+  | Print the playbook, call sheets, wristbands | yes | yes | no | no |
+  | See players' results | yes | yes | yes | no |
+  | Build opponent playbooks and scout installs | yes | yes | yes | no |
+  | Print scout cards | yes | yes | no | no |
+  | Break down film | yes | yes | yes | no |
+  | Change the schedule | yes | yes | no | no |
+  | Add and remove players | yes | yes | no | no |
+  | Team settings, coaches and roles | yes | no | no | no |
+
+- **Customizing** (Settings, "Roles and what each can do"): the head coach picks each coach's role and can tick or untick any box for coordinators, assistants and view-only coaches (table `team_role_permissions`). One click returns to the standard. The head coach's own powers and "who manages the team" cannot be changed.
+- **Printing.** A coach whose role can't print cannot open the print page, and anything they try to print from the app comes out as a one-line note instead of the plays. Player pages do the same for every player.
+- **Players** are not coaches and are not on the grid: they see what a coach sends them (installs, scout cards), cannot break down film, cannot print. Scout cards reach players only when the school has Breakdown.
+- **Strength call.** The naming rules read from the playbook now include how the staff calls the strong side (more receivers, or the tight end's side). The coach confirms it with the rest of the naming rules, and the formation rules use it.
+
+Honest limits:
+
+- **Print blocking is a deterrent, not a lock.** A screenshot or a phone photo still works. Nothing in a browser can prevent that.
+- **Coaches who join by invite link become Assistant coaches**, as before, but an assistant can no longer print, change the schedule or manage the roster until the head coach changes the role. This changes what existing assistants can do.
+- **"View" is not limited by role.** Every coach on a team can see everything in the apps the school has, including results unless the page is later gated. The `results.view` box is recorded but not yet enforced on the results page.
+- **Install's buttons are not hidden for a View-only coach.** The action refuses with a message; a form-style button shows an error page. Hiding them is follow-up work.
+- Products are tracked per team. When the program level (Varsity, JV, Freshman under one school) is built, what a school bought should move up to the program.
+- Checked in a browser against the stand-in database: lock and "not on your plan", the switch and colors, assistant blocked from printing, head coach granting print, view-only blocked from scout editing and film marking. Not checked in a browser: the admin page's product form, and a View-only coach pressing an Install button. Integration tests still cannot run in the cloud session.
+
+## 16. Plan from here
+
+In order. Items 1 to 3 need nothing from Jeremy.
+
+1. **Finish access**: hide buttons a role can't use; enforce `results.view`; a level on each team and products at the school level.
+2. **Vision engine, started without film**: `services/vision-engine` in Python with the open-source stack (RF-DETR detection weights Nano to Large, a permissively licensed tracker, OpenCV), its `LICENSES.md`, the request and result contract from 3.3, and a command that runs a clip and writes tracks. Proven here only as far as "it installs and runs on a test clip on a CPU".
+3. **Run/pass and result rules** written against the track format, tested on made-up tracks.
+4. **First real film** (needs a short clip from Jeremy): run detection and tracking on it, look at what the camera actually gives, pick the registration approach.
+5. **Hand-marked drive** (needs a drive marked by Jeremy on the marking page): the formation accuracy numbers, and the first labels for the yard-line model.
+6. **One-game test** (needs the gold game verified, the Hudl export, and a GPU account).
+7. **Film upload and storage** (needs a storage account).
+8. Practice plans, when the spreadsheet arrives.
+
+What only Jeremy can supply: a short clip and later a full game; the Hudl breakdown export; a GPU account and a storage account (paid accounts in his name, with keys handed over through the secure form, never pasted in chat); the practice plan spreadsheet; and the answers still open in section 8.
+
+"One drive marked" means a football drive: one series of plays from one game, marked on the film marking page. It is not a storage drive or bucket. Nothing is uploaded for it; the page saves a small file of clicks and answers.
+
 ## Sources for the outside facts
 
 - GPU prices: [RunPod's 2026 provider comparison](https://www.runpod.io/articles/guides/top-serverless-gpu-clouds), [RunPod vs Modal listed prices, September 2026](https://www.glamdringresearch.com/post/runpod-vs-modal), [Modal per-second pricing summary](https://markaicode.com/pricing/modal-pricing/), [six providers compared](https://tech-insider.org/gpu-cloud-providers-serverless-gpu-pricing-modal-runpod-nebius-2026/)

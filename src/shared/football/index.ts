@@ -8,4 +8,6 @@
 export { PLAY_TYPES, PlayDataSchema, emptyPlay, isDefense, isLineman } from "@/domain/play";
 export type { PlayData, PlayType, Player, Point } from "@/domain/play";
 export { formationKey } from "@/domain/formations";
+export { STRENGTH_CALLS, STRENGTH_CALL_LABEL } from "@/domain/naming";
+export type { StrengthCall } from "@/domain/naming";
 export type { TeamFormation } from "@/domain/formations";

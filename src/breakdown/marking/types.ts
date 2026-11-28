@@ -71,6 +71,8 @@ export const MarkFileSchema = z.object({
   field: FieldSpecSchema,
   /** the team's saved formations when the frames were marked (names and spots only), so results can be re-run offline */
   formations: z.array(z.object({ name: z.string(), players: z.array(z.object({ id: z.string(), x: z.number(), y: z.number() })) })).default([]),
+  /** how the staff calls strength, from their playbook (older files: by receiver count) */
+  strengthBy: z.enum(["receivers", "tight_end"]).default("receivers"),
   frames: z.array(MarkedFrameSchema),
 });
 export type MarkFile = z.infer<typeof MarkFileSchema>;

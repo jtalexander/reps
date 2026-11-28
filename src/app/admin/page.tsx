@@ -2,7 +2,9 @@ import Link from "next/link";
 import { LEVEL_LABEL, type Level } from "@/domain/readiness";
 import { adminTeams, requireAdmin, unattributedSpend, type AdminTeam } from "@/server/admin";
 import { DEFAULT_CAP_USD } from "@/teach/usage";
-import { setAiAccessAction, setAiCapAction } from "./actions";
+import { DEFAULT_STATUS, PRODUCT_LABEL } from "@/shared/access/permissions";
+import { allEntitlements } from "@/shared/access/server";
+import { setAiAccessAction, setAiCapAction, setTeamProductAction } from "./actions";
 
 export const metadata = { title: "Admin" };
 
@@ -15,6 +17,7 @@ export default async function Admin() {
   const list = await adminTeams();
   const loose = await unattributedSpend();
   const waiting = list.filter((t) => t.access === "pending");
+  const bought = await allEntitlements();
   const total = list.reduce((a, t) => a + t.spend, 0) + loose;
   const players = list.reduce((a, t) => a + t.players, 0);
 
@@ -56,6 +59,51 @@ export default async function Admin() {
           </ul>
         </section>
       )}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">What each school has</h2>
+        <p className="text-sm text-muted">Install and Breakdown can be sold together or one at a time. A team with nothing recorded has Install and not Breakdown. Past the end date, access stops by itself.</p>
+        <ul className="flex flex-col gap-2">
+          {list.map((t) => (
+            <li key={t.id} className="card flex flex-col gap-2 p-4">
+              <p className="font-semibold">
+                {t.name} <span className="text-sm font-normal text-muted">· {t.ownerName ?? "no owner"}</span>
+              </p>
+              {(["install", "breakdown"] as const).map((product) => {
+                const row = bought.find((b) => b.teamId === t.id && b.product === product);
+                return (
+                  <form key={product} action={setTeamProductAction.bind(null, t.id, product)} className="flex flex-wrap items-end gap-2 text-sm">
+                    <span className="w-24 font-semibold">{PRODUCT_LABEL[product]}</span>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-muted">Access</span>
+                      <select name="status" defaultValue={row?.status ?? DEFAULT_STATUS[product]} className="input w-auto py-2">
+                        <option value="active">On</option>
+                        <option value="trial">Trial</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-muted">Sold as</span>
+                      <select name="plan" defaultValue={row?.plan ?? ""} className="input w-auto py-2">
+                        <option value="">Not set</option>
+                        <option value="bundle">Bundle</option>
+                        <option value="module">Single module</option>
+                        <option value="pilot">Pilot</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-muted">Ends</span>
+                      <input name="endsOn" type="date" defaultValue={row?.endsOn ?? ""} className="input w-auto py-2" />
+                    </label>
+                    <button className="btn btn-outline min-h-9 px-3 text-sm">Save</button>
+                    <span className="text-xs text-muted">{row ? `set ${day(row.updatedAt)}${row.by ? ` by ${row.by}` : ""}` : "nothing recorded"}</span>
+                  </form>
+                );
+              })}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">All teams</h2>

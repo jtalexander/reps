@@ -87,8 +87,11 @@ export interface FormationRead {
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
+/** How the staff calls the strong side: by receiver count (the default) or by the tight end. Set when the playbook is read. */
+export type StrengthBy = "receivers" | "tight_end";
+
 /** Read a formation from the offense's pre-snap spots. */
-export function readFormation(offense: PlayPoint[], rules: FormationRules = FORMATION_RULES): FormationRead {
+export function readFormation(offense: PlayPoint[], rules: FormationRules = FORMATION_RULES, strengthBy: StrengthBy = "receivers"): FormationRead {
   const notes: string[] = [];
   const role = new Map<PlayPoint, Role>();
   // closest calls, in yards, for each answer
@@ -189,13 +192,15 @@ export function readFormation(offense: PlayPoint[], rules: FormationRules = FORM
   const receivers = { left: count("left", isReceiver), right: count("right", isReceiver) };
   const shape = `${Math.max(receivers.left, receivers.right)}x${Math.min(receivers.left, receivers.right)}`;
 
-  // strength: more receivers; a tie goes to the tight end's side, then the wing's
+  // strength, the way this staff calls it: more receivers first and the tight end to break a tie, or the other way round; then the wing's side
   const tie = (pick: (r: Role) => boolean): Strength => {
     const [l, r] = [count("left", pick), count("right", pick)];
     return l === r ? "balanced" : l > r ? "left" : "right";
   };
-  let strength = tie(isReceiver);
-  if (strength === "balanced") strength = tie((r) => r === "tight_end");
+  const byCount = () => tie(isReceiver);
+  const byTightEnd = () => tie((r) => r === "tight_end");
+  let strength = strengthBy === "tight_end" ? byTightEnd() : byCount();
+  if (strength === "balanced") strength = strengthBy === "tight_end" ? byCount() : byTightEnd();
   if (strength === "balanced") strength = tie((r) => r === "wing");
 
   // the backfield
