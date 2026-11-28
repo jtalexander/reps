@@ -4,9 +4,10 @@
  * Server only.
  */
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { db, teamCoaches, teamProducts, teamRolePermissions, users, type Db } from "@/shared/db";
+import { db, headCoachChanges, teamCoaches, teamProducts, teamRolePermissions, users, type Db } from "@/shared/db";
+import { audit } from "./audit";
 import { requireCoach } from "@/server/teams";
 import { asRole, can, customizable, PERMISSION_INFO, PERMISSIONS, PLANS, PRODUCT_LABEL, PRODUCT_STATUSES, PRODUCTS, productOn, ROLES, type Entitlement, type Overrides, type Permission, type Plan, type Product, type ProductStatus, type Role } from "./permissions";
 
@@ -52,16 +53,18 @@ export class NotAllowed extends Error {}
  * For actions: the coach must have this permission, and the school must have
  * the product it belongs to. Throws a plain message the page can show.
  */
-export async function requirePermission(teamId: string, permission: Permission) {
+export async function requirePermission(teamId: string, permission: Permission, action?: string, detail?: Record<string, unknown>) {
   const access = await getAccess(teamId);
   const product = PERMISSION_INFO[permission].product;
   if (product !== "shared" && !access.products[product]) throw new NotAllowed(`${PRODUCT_LABEL[product]} isn't on your school's plan.`);
   if (!access.can(permission)) throw new NotAllowed("Your role on this team can't do that. Ask your head coach.");
+  // named actions go in the audit log as they start
+  if (action) await audit(teamId, access.user, action, detail);
   return access;
 }
 
 /** Install's changing actions: any coach whose role may change the playbook. */
-export const requireEditor = (teamId: string) => requirePermission(teamId, "playbook.edit");
+export const requireEditor = (teamId: string, action?: string) => requirePermission(teamId, "playbook.edit", action ? `install.${action}` : undefined);
 
 /** For pages: send a coach whose school doesn't have the product to the page that says so. */
 export async function requireProduct(teamId: string, product: Product) {
@@ -91,21 +94,92 @@ export async function setRolePermission(teamId: string, role: Role, permission: 
     .onConflictDoUpdate({ target: [teamRolePermissions.teamId, teamRolePermissions.role, teamRolePermissions.permission], set: { allowed, updatedBy: by } });
 }
 
-/**
- * Hand the head coach's seat to another coach on the team. The person giving
- * it up stays on as an admin, so whoever set the team up can pass it to the
- * head coach and keep running it for him.
- */
-export async function transferHeadCoach(teamId: string, fromUserId: string, toUserId: string, database: Db = db) {
-  if (fromUserId === toUserId) throw new Error("That coach already is the head coach.");
+/** Swap the seats: the named coach becomes head coach, the current head coach stays on as an admin. */
+async function seatHeadCoach(teamId: string, toUserId: string, database: Db) {
   await database.transaction(async (tx) => {
-    const [from] = await tx.select({ role: teamCoaches.role }).from(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, fromUserId)));
-    const [to] = await tx.select({ role: teamCoaches.role }).from(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, toUserId)));
-    if (from?.role !== "owner") throw new Error("Only the head coach can hand over his seat.");
-    if (!to) throw new Error("Coach not found.");
-    await tx.update(teamCoaches).set({ role: "admin" }).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, fromUserId)));
+    const staff = await tx.select({ userId: teamCoaches.userId, role: teamCoaches.role }).from(teamCoaches).where(eq(teamCoaches.teamId, teamId));
+    const current = staff.find((c) => c.role === "owner");
+    if (!staff.some((c) => c.userId === toUserId)) throw new Error("That coach is no longer on the team.");
+    if (current?.userId === toUserId) throw new Error("That coach already is the head coach.");
+    if (current) await tx.update(teamCoaches).set({ role: "admin" }).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, current.userId)));
     await tx.update(teamCoaches).set({ role: "owner" }).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, toUserId)));
   });
+}
+
+/**
+ * The head coach hands his own seat to another coach and stays on as an
+ * admin. His own decision, so it takes effect at once.
+ */
+export async function transferHeadCoach(teamId: string, fromUserId: string, toUserId: string, database: Db = db) {
+  if (!(await coachIsOwner(teamId, fromUserId, database))) throw new Error("Only the head coach can hand over his seat.");
+  await seatHeadCoach(teamId, toUserId, database);
+}
+
+export type HeadCoachChange = typeof headCoachChanges.$inferSelect;
+
+export async function pendingHeadCoachChange(teamId: string, database: Db = db): Promise<HeadCoachChange | null> {
+  const [row] = await database
+    .select()
+    .from(headCoachChanges)
+    .where(and(eq(headCoachChanges.teamId, teamId), eq(headCoachChanges.status, "pending")))
+    .orderBy(desc(headCoachChanges.createdAt));
+  return row ?? null;
+}
+
+/** An admin asks for a new head coach. Nothing changes until a second person approves. */
+export async function requestHeadCoachChange(teamId: string, requestedBy: string, toUserId: string, database: Db = db): Promise<HeadCoachChange> {
+  if (requestedBy === toUserId) throw new Error("You can't name yourself head coach. Ask the head coach or another admin to name you.");
+  if (await pendingHeadCoachChange(teamId, database)) throw new Error("A head coach change is already waiting for approval.");
+  const staff = await database.select({ userId: teamCoaches.userId, role: teamCoaches.role }).from(teamCoaches).where(eq(teamCoaches.teamId, teamId));
+  const target = staff.find((c) => c.userId === toUserId);
+  if (!target) throw new Error("Coach not found.");
+  if (target.role === "owner") throw new Error("That coach already is the head coach.");
+  const [row] = await database.insert(headCoachChanges).values({ teamId, toUserId, requestedBy }).returning();
+  return row!;
+}
+
+/** Who on the team may approve a request: the head coach or an admin, but not the person who asked and not the person named. */
+export function mayDecide(change: Pick<HeadCoachChange, "requestedBy" | "toUserId">, userId: string, role: Role): boolean {
+  return (role === "owner" || role === "admin") && userId !== change.requestedBy && userId !== change.toUserId;
+}
+
+/**
+ * Approve or decline a waiting request. `byRepWon` is RepWon's own admin
+ * stepping in when a team has nobody else who can approve (the head coach
+ * left and one admin remains).
+ */
+export async function decideHeadCoachChange(teamId: string, changeId: string, decider: { id: string; role: Role | null; byRepWon?: boolean }, approve: boolean, database: Db = db): Promise<HeadCoachChange> {
+  const change = await pendingHeadCoachChange(teamId, database);
+  if (!change || change.id !== changeId) throw new Error("That request is no longer waiting.");
+  if (!decider.byRepWon && !(decider.role && mayDecide(change, decider.id, decider.role))) {
+    throw new Error("A second person has to approve this: the head coach or another admin, not the person who asked or the person named.");
+  }
+  if (approve) await seatHeadCoach(teamId, change.toUserId, database);
+  const [row] = await database
+    .update(headCoachChanges)
+    .set({ status: approve ? "approved" : "declined", decidedBy: decider.id, decidedAt: new Date() })
+    .where(and(eq(headCoachChanges.id, change.id), eq(headCoachChanges.status, "pending")))
+    .returning();
+  return row!;
+}
+
+/** The person who asked takes the request back. */
+export async function cancelHeadCoachChange(teamId: string, changeId: string, userId: string, database: Db = db) {
+  const change = await pendingHeadCoachChange(teamId, database);
+  if (!change || change.id !== changeId) throw new Error("That request is no longer waiting.");
+  if (change.requestedBy !== userId) throw new Error("Only the person who asked can cancel it.");
+  await database.update(headCoachChanges).set({ status: "cancelled", decidedBy: userId, decidedAt: new Date() }).where(eq(headCoachChanges.id, change.id));
+}
+
+/** Every request still waiting, across teams: for RepWon's admin page. */
+export async function allPendingHeadCoachChanges(database: Db = db) {
+  return database.select().from(headCoachChanges).where(eq(headCoachChanges.status, "pending")).orderBy(desc(headCoachChanges.createdAt));
+}
+
+export async function userNames(ids: string[], database: Db = db): Promise<Record<string, string>> {
+  if (!ids.length) return {};
+  const rows = await database.select({ id: users.id, name: users.name }).from(users);
+  return Object.fromEntries(rows.filter((r) => ids.includes(r.id)).map((r) => [r.id, r.name]));
 }
 
 /** Back to the standard permissions for every role. */

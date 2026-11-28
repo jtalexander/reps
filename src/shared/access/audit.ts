@@ -1,0 +1,63 @@
+/**
+ * The audit log: who did what on a team, and when. Add-only. Server only.
+ */
+import "server-only";
+import { desc, eq } from "drizzle-orm";
+import { auditLog, db, type Db } from "@/shared/db";
+
+export interface Actor {
+  id: string | null;
+  name: string;
+}
+
+/** Record one thing someone did. Never throws: a logging problem must not undo the work it describes. */
+export async function audit(teamId: string, actor: Actor, action: string, detail: Record<string, unknown> = {}, database: Db = db) {
+  try {
+    await database.insert(auditLog).values({ teamId, actorId: actor.id, actorName: actor.name, action, detail });
+  } catch (err) {
+    console.error("audit log write failed", action, err);
+  }
+}
+
+export async function listAudit(teamId: string, limit = 200, database: Db = db) {
+  return database.select().from(auditLog).where(eq(auditLog.teamId, teamId)).orderBy(desc(auditLog.createdAt)).limit(limit);
+}
+
+/** Plain words for the actions that have them; the rest read as their own name. */
+const LABEL: Record<string, string> = {
+  "access.role_changed": "Changed a coach's role",
+  "access.permission_changed": "Changed what a role can do",
+  "access.permissions_reset": "Put role permissions back to the standard",
+  "access.head_coach_handed_over": "Handed over the head coach's seat",
+  "access.head_coach_change_requested": "Asked to change the head coach",
+  "access.head_coach_change_approved": "Approved a head coach change",
+  "access.head_coach_change_declined": "Declined a head coach change",
+  "access.head_coach_change_cancelled": "Cancelled a head coach change request",
+  "product.changed": "RepWon changed what the school has",
+  "install.print_opened": "Opened the playbook print page",
+  "team.coach_invite_created": "Made a new coach invite link",
+  "team.coach_invite_stopped": "Turned off the coach invite link",
+  "team.coach_removed": "Removed a coach",
+  "team.join_code_reset": "Reset the player join code",
+  "team.settings_saved": "Saved team settings",
+  "roster.players_added": "Added players",
+  "roster.player_updated": "Changed a player",
+  "roster.player_removed": "Took a player off the roster",
+  "roster.player_deleted": "Deleted a player and their data",
+  "roster.all_players_deleted": "Deleted every player and their data",
+  "scout.opponent_saved": "Saved an opponent",
+  "scout.opponent_deleted": "Removed an opponent",
+  "scout.play_saved": "Saved a scout play",
+  "scout.play_removed": "Removed a scout play",
+  "scout.install_changed": "Changed the week's scout install",
+  "schedule.game_saved": "Saved a game",
+  "schedule.game_deleted": "Removed a game",
+};
+
+export function auditLabel(action: string): string {
+  if (LABEL[action]) return LABEL[action];
+  // Install's own actions are logged by name: "install.approveAction" reads "Install: approve"
+  const m = /^install\.(\w+?)(Action)?$/.exec(action);
+  if (m) return `Install: ${m[1]!.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
+  return action;
+}

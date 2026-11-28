@@ -7,6 +7,7 @@ import { COVERAGES, type Coverage, type PlayData } from "@/domain/play";
 import { getPlan, installNameFor, planPlays } from "@/server/game-plans";
 import { playbookPlays } from "@/server/playbook";
 import { notFound } from "next/navigation";
+import { audit } from "@/shared/access/audit";
 import { getAccess } from "@/shared/access/server";
 import { getWristband } from "@/server/wristband";
 import { TYPE_LABEL } from "@/teach/install";
@@ -36,6 +37,8 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
   const access = await getAccess(teamId);
   // printing the playbook is a permission: a role without it can't open the print pages
   if (!access.can("playbook.print")) notFound();
+  // opening the print page is on the record: it is how the playbook leaves the app
+  await audit(teamId, access.user, "install.print_opened");
   const { team } = access;
   const format: Format = (FORMATS.map((f) => f[0]) as string[]).includes(String(sp.format)) ? (sp.format as Format) : "cards";
   const plan = typeof sp.plan === "string" ? await getPlan(teamId, sp.plan) : null;

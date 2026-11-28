@@ -19,7 +19,7 @@ const fresh = (teamId: string) => {
 
 export async function saveOpponentAction(teamId: string, opponentId: string | null, input: unknown): Promise<Result<{ opponentId: string }>> {
   try {
-    await requirePermission(teamId, "scout.edit");
+    await requirePermission(teamId, "scout.edit", "scout.opponent_saved");
     const row = await saveOpponent(teamId, opponentId, input);
     fresh(teamId);
     return { ok: true, opponentId: row.id };
@@ -30,7 +30,7 @@ export async function saveOpponentAction(teamId: string, opponentId: string | nu
 
 export async function deleteOpponentAction(teamId: string, opponentId: string): Promise<Result> {
   try {
-    await requirePermission(teamId, "scout.edit");
+    await requirePermission(teamId, "scout.edit", "scout.opponent_deleted");
     await deleteOpponent(teamId, opponentId);
     fresh(teamId);
     return { ok: true };
@@ -42,7 +42,7 @@ export async function deleteOpponentAction(teamId: string, opponentId: string): 
 /** Add a game. `newOpponent` adds the opponent in the same step when they aren't on the list yet. */
 export async function saveGameAction(teamId: string, gameId: string | null, input: Record<string, unknown>, newOpponent: { name: string; season: number } | null): Promise<Result> {
   try {
-    await requirePermission(teamId, "schedule.edit");
+    await requirePermission(teamId, "schedule.edit", "schedule.game_saved");
     let opponentId = input.opponentId;
     if (newOpponent) opponentId = (await saveOpponent(teamId, null, newOpponent)).id;
     await saveGame(teamId, gameId, { ...input, opponentId });
@@ -55,7 +55,7 @@ export async function saveGameAction(teamId: string, gameId: string | null, inpu
 
 export async function deleteGameAction(teamId: string, gameId: string): Promise<Result> {
   try {
-    await requirePermission(teamId, "schedule.edit");
+    await requirePermission(teamId, "schedule.edit", "schedule.game_deleted");
     await deleteGame(teamId, gameId);
     fresh(teamId);
     return { ok: true };
@@ -104,7 +104,7 @@ export async function nameScoutPlayAction(teamId: string, data: unknown): Promis
 /** Save a play drawn in the builder into this opponent's scout playbook. Bound to the team, opponent and source by the page. */
 export async function saveScoutPlayAction(teamId: string, opponentId: string, source: "drawn" | "film", playId: string | null, data: unknown): Promise<Result<{ playId: string }>> {
   try {
-    const { user } = await requirePermission(teamId, "scout.edit");
+    const { user } = await requirePermission(teamId, "scout.edit", "scout.play_saved");
     const row = await saveScoutPlay(teamId, opponentId, playId, data, { userId: user.id, source });
     fresh(teamId);
     return { ok: true, playId: row.id };
@@ -115,7 +115,7 @@ export async function saveScoutPlayAction(teamId: string, opponentId: string, so
 
 export async function setScoutInstallAction(teamId: string, playId: string, on: boolean): Promise<Result> {
   try {
-    await requirePermission(teamId, "scout.edit");
+    await requirePermission(teamId, "scout.edit", "scout.install_changed");
     await setScoutInstall(teamId, playId, on);
     fresh(teamId);
     return { ok: true };
@@ -126,7 +126,7 @@ export async function setScoutInstallAction(teamId: string, playId: string, on: 
 
 export async function setScoutInstallAllAction(teamId: string, opponentId: string, on: boolean): Promise<Result> {
   try {
-    await requirePermission(teamId, "scout.edit");
+    await requirePermission(teamId, "scout.edit", "scout.install_changed");
     await setScoutInstallAll(teamId, opponentId, on);
     fresh(teamId);
     return { ok: true };
@@ -137,7 +137,7 @@ export async function setScoutInstallAllAction(teamId: string, opponentId: strin
 
 export async function removeScoutPlayAction(teamId: string, playId: string): Promise<Result> {
   try {
-    await requirePermission(teamId, "scout.edit");
+    await requirePermission(teamId, "scout.edit", "scout.play_removed");
     await archiveScoutPlay(teamId, playId);
     fresh(teamId);
     return { ok: true };

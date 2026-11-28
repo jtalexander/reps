@@ -47,6 +47,7 @@ pnpm tsx scripts/breakdown-report.ts marked-frames.json  # Breakdown: formation 
 - Every query on team data filters by `team_id`. Never look up a play/upload/session by id alone.
 - A coach edit to a field removes it from `suggested`, `from_concept` and `field_confidence` — concept edits must not overwrite what a coach typed.
 - Player data is first name + last initial, jersey, positions. Nothing else.
+- Changes are logged. Pass the action name as the last argument (`requireEditor(teamId, "nameAction")`, `requirePermission(teamId, "scout.edit", "scout.play_saved")`) or call `audit()` from `src/shared/access/audit.ts`. The `audit_log` table is add-only: never update or delete rows.
 - A changing action checks a permission, not just the coach: `requireEditor(teamId)` for Install content, `requirePermission(teamId, "...")` otherwise. Breakdown pages call `requireProduct(teamId, "breakdown")`. Print pages check the print permission. Players never print (`src/app/study/layout.tsx`).
 - An opponent's plays live in `scout_plays`, never in `plays`: they must not reach our playbook, installs or quizzes. Players see scout cards only when a coach ticks them into the week's scout install, and are never quizzed on them.
 

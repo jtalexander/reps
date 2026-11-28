@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin, setAiAccess, setAiCap } from "@/server/admin";
 import { PLANS, PRODUCT_STATUSES, PRODUCTS, type Plan, type Product, type ProductStatus } from "@/shared/access/permissions";
-import { setTeamProduct } from "@/shared/access/server";
+import { audit } from "@/shared/access/audit";
+import { decideHeadCoachChange, setTeamProduct, userNames } from "@/shared/access/server";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -35,5 +36,16 @@ export async function setTeamProductAction(teamId: string, product: string, fd: 
     { status: status as ProductStatus, plan: (PLANS as readonly string[]).includes(plan) ? (plan as Plan) : null, endsOn: /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? endsOn : null },
     admin.id,
   );
+  await audit(teamId, { id: admin.id, name: `${admin.name} (RepWon)` }, "product.changed", { product, status, plan: plan || null, endsOn: endsOn || null });
+  revalidatePath("/admin");
+}
+
+/** RepWon approves or declines a head coach change for a team with nobody else who can. */
+export async function decideHeadCoachChangeAsRepWonAction(teamId: string, changeId: string, approve: boolean): Promise<void> {
+  const admin = await requireAdmin();
+  if (!UUID.test(teamId) || !UUID.test(changeId)) return;
+  const change = await decideHeadCoachChange(teamId, changeId, { id: admin.id, role: null, byRepWon: true }, approve);
+  const names = await userNames([change.toUserId, change.requestedBy]);
+  await audit(teamId, { id: admin.id, name: `${admin.name} (RepWon)` }, approve ? "access.head_coach_change_approved" : "access.head_coach_change_declined", { to: names[change.toUserId], askedBy: names[change.requestedBy], requestId: change.id });
   revalidatePath("/admin");
 }

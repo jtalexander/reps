@@ -57,6 +57,7 @@ import {
   unapprovePlay,
 } from "@/server/plays";
 import { newJoinCode } from "@/server/teams";
+import { audit } from "@/shared/access/audit";
 import { requireEditor, requirePermission } from "@/shared/access/server";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -111,7 +112,7 @@ export async function renderPagesAction(teamId: string, uploadId: string, from: 
 
 export async function setBoxesAction(teamId: string, pageId: string, boxes: Box[]): Promise<Result<{ playIds: string[] }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "setBoxesAction");
     await setPageBoxes(teamId, pageId, boxes);
     const playIds = await cropPage(teamId, pageId);
     return { ok: true, playIds };
@@ -131,7 +132,7 @@ export async function cropPageAction(teamId: string, pageId: string): Promise<Re
 
 export async function extractAction(teamId: string, playId: string): Promise<Result<{ extraction: string; error: string | null }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "extractAction");
     await extractPlayRow(teamId, playId);
     const row = await getPlay(teamId, playId);
     return { ok: true, extraction: row?.extraction ?? "failed", error: row?.extractionError ?? null };
@@ -141,7 +142,7 @@ export async function extractAction(teamId: string, playId: string): Promise<Res
 }
 
 export async function startBlankAction(teamId: string, playId: string): Promise<void> {
-  await requireEditor(teamId);
+  await requireEditor(teamId, "startBlankAction");
   await startBlank(teamId, playId);
   revalidatePath(`/t/${teamId}/plays/${playId}`);
 }
@@ -149,7 +150,7 @@ export async function startBlankAction(teamId: string, playId: string): Promise<
 // ---------- play review ----------
 export async function savePlayAction(teamId: string, playId: string, data: unknown) {
   try {
-    const { team } = await requireEditor(teamId);
+    const { team } = await requireEditor(teamId, "savePlayAction");
     const row = await savePlayData(teamId, playId, data, { level: team.level });
     return { ok: true as const, status: row.status, readiness: readiness(row.data!, team.level) };
   } catch (err) {
@@ -159,7 +160,7 @@ export async function savePlayAction(teamId: string, playId: string, data: unkno
 
 export async function approveAction(teamId: string, playId: string): Promise<Result<{ status: string }>> {
   try {
-    const { team, user } = await requireEditor(teamId);
+    const { team, user } = await requireEditor(teamId, "approveAction");
     const row = await approvePlay(teamId, playId, user.id, team.level);
     revalidatePath(`/t/${teamId}`);
     return { ok: true, status: row.status };
@@ -174,7 +175,7 @@ const PLAY_ID = /^[0-9a-f-]{36}$/i;
 /** Keep or drop one "good against" tag on a play. */
 export async function setPlayLookAction(teamId: string, playId: string, key: string, on: boolean): Promise<Result<{ looks: PlayLooks | null }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "setPlayLookAction");
     if (!PLAY_ID.test(playId)) throw new Error("Play not found.");
     await setPlayLook(teamId, playId, String(key), Boolean(on));
     revalidatePath(`/t/${teamId}/gameplan`);
@@ -187,7 +188,7 @@ export async function setPlayLookAction(teamId: string, playId: string, key: str
 /** Add a tag in the coach's own words ("Cover 6", "Trips"); Reps uses its shared tag when one fits. */
 export async function addPlayLookAction(teamId: string, playId: string, text: string): Promise<Result<{ looks: PlayLooks | null }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "addPlayLookAction");
     if (!PLAY_ID.test(playId)) throw new Error("Play not found.");
     const looks = await playLooks(teamId, playId);
     if (!looks) throw new Error("Play not found.");
@@ -204,7 +205,7 @@ export async function addPlayLookAction(teamId: string, playId: string, text: st
 /** Keep every tag Reps suggests for a play. */
 export async function keepSuggestedLooksAction(teamId: string, playId: string): Promise<Result<{ looks: PlayLooks | null }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "keepSuggestedLooksAction");
     if (!PLAY_ID.test(playId)) throw new Error("Play not found.");
     await keepSuggestedLooks(teamId, playId);
     revalidatePath(`/t/${teamId}/gameplan`);
@@ -216,7 +217,7 @@ export async function keepSuggestedLooksAction(teamId: string, playId: string): 
 
 export async function unapproveAction(teamId: string, playId: string): Promise<Result> {
   try {
-    const { team } = await requireEditor(teamId);
+    const { team } = await requireEditor(teamId, "unapproveAction");
     await unapprovePlay(teamId, playId, team.level);
     return { ok: true };
   } catch (err) {
@@ -226,7 +227,7 @@ export async function unapproveAction(teamId: string, playId: string): Promise<R
 
 export async function setConceptAction(teamId: string, playId: string, conceptKey: string | null) {
   try {
-    const { team } = await requireEditor(teamId);
+    const { team } = await requireEditor(teamId, "setConceptAction");
     const row = await setPlayConcept(teamId, playId, conceptKey, team.level);
     return { ok: true as const, data: row.data!, status: row.status };
   } catch (err) {
@@ -235,7 +236,7 @@ export async function setConceptAction(teamId: string, playId: string, conceptKe
 }
 
 export async function archivePlayAction(teamId: string, playId: string): Promise<void> {
-  await requireEditor(teamId);
+  await requireEditor(teamId, "archivePlayAction");
   await db.update(plays).set({ archived: true }).where(and(eq(plays.teamId, teamId), eq(plays.id, playId)));
   revalidatePath(`/t/${teamId}/plays`);
 }
@@ -243,7 +244,7 @@ export async function archivePlayAction(teamId: string, playId: string): Promise
 // ---------- concepts ----------
 export async function saveConceptAction(teamId: string, key: string, patch: unknown): Promise<Result<{ updated: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveConceptAction");
     const parsed = ConceptSchema.partial().parse(patch);
     const updated = await saveTeamConcept(teamId, key, parsed);
     revalidatePath(`/t/${teamId}/concepts`);
@@ -255,7 +256,7 @@ export async function saveConceptAction(teamId: string, key: string, patch: unkn
 
 // ---------- roster ----------
 export async function addPlayersAction(teamId: string, fd: FormData): Promise<void> {
-  await requirePermission(teamId, "roster.manage");
+  await requirePermission(teamId, "roster.manage", "roster.players_added");
   // One player per line: "Sam K, QB" or "Sam K 12, X Z"
   const lines = String(fd.get("players") ?? "")
     .split(/\n/)
@@ -281,7 +282,7 @@ export async function addPlayersAction(teamId: string, fd: FormData): Promise<vo
 }
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
-  await requirePermission(teamId, "roster.manage");
+  await requirePermission(teamId, "roster.manage", "roster.player_updated");
   await db
     .update(players)
     .set({
@@ -298,14 +299,14 @@ export async function updatePlayerAction(teamId: string, playerId: string, fd: F
 }
 
 export async function removePlayerAction(teamId: string, playerId: string): Promise<void> {
-  await requirePermission(teamId, "roster.manage");
+  await requirePermission(teamId, "roster.manage", "roster.player_removed");
   await db.update(players).set({ active: false }).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
   revalidatePath(`/t/${teamId}/roster`);
 }
 
 // ---------- study sets ----------
 export async function createSetAction(teamId: string, fd: FormData): Promise<void> {
-  await requireEditor(teamId);
+  await requireEditor(teamId, "createSetAction");
   const name = String(fd.get("name") ?? "").trim().slice(0, 80);
   const ids = (k: string) => fd.getAll(k).map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
   const topicIds = ids("topicIds");
@@ -337,14 +338,14 @@ export async function createSetAction(teamId: string, fd: FormData): Promise<voi
 }
 
 export async function deleteSetAction(teamId: string, setId: string): Promise<void> {
-  await requireEditor(teamId);
+  await requireEditor(teamId, "deleteSetAction");
   await db.delete(studySets).where(and(eq(studySets.teamId, teamId), eq(studySets.id, setId)));
   revalidatePath(`/t/${teamId}/sets`);
 }
 
 // ---------- settings ----------
 export async function saveSettingsAction(teamId: string, fd: FormData): Promise<void> {
-  const { team } = await requirePermission(teamId, "team.manage");
+  const { team } = await requirePermission(teamId, "team.manage", "team.settings_saved");
   const level = String(fd.get("level")) as Level;
   const name = String(fd.get("name") ?? "").trim().slice(0, 80) || team.name;
   const allowFlip = fd.get("allowFlip") === "on";
@@ -358,7 +359,7 @@ export async function saveSettingsAction(teamId: string, fd: FormData): Promise<
 
 /** The team's route tree from the Settings form: numbered or names only, and the route for each number. */
 export async function saveRouteTreeAction(teamId: string, fd: FormData): Promise<void> {
-  const { user } = await requireEditor(teamId);
+  const { user } = await requireEditor(teamId, "saveRouteTreeAction");
   const numbered = fd.get("numbered") !== "no";
   const routes = TREE_NUMBERS.map((n) => ({ n, route: String(fd.get(`route_${n}`) ?? "") })).filter((r) => r.route);
   await saveRouteTree(teamId, { numbered, routes }, user.id);
@@ -368,7 +369,7 @@ export async function saveRouteTreeAction(teamId: string, fd: FormData): Promise
 
 export async function saveTermsAction(teamId: string, terms: unknown): Promise<Result> {
   try {
-    const { user } = await requireEditor(teamId);
+    const { user } = await requireEditor(teamId, "saveTermsAction");
     const parsed = TermsSchema.parse(terms);
     // drop blanks
     for (const group of Object.values(parsed)) for (const k of Object.keys(group)) if (!group[k]?.trim()) delete group[k];
@@ -383,7 +384,7 @@ export async function saveTermsAction(teamId: string, terms: unknown): Promise<R
 }
 
 export async function resetJoinCodeAction(teamId: string): Promise<void> {
-  const { team } = await requirePermission(teamId, "team.manage");
+  const { team } = await requirePermission(teamId, "team.manage", "team.join_code_reset");
   await db.update(teams).set({ joinCode: newJoinCode(), joinCodeVersion: team.joinCodeVersion + 1 }).where(eq(teams.id, teamId));
   revalidatePath(`/t/${teamId}/settings`);
 }
@@ -392,24 +393,25 @@ export async function resetJoinCodeAction(teamId: string): Promise<void> {
 /** The head coach himself, not an admin: for the one thing that can't be undone (deleting every player's data). */
 async function requireOwner(teamId: string) {
   const c = await requirePermission(teamId, "team.manage");
-  if (c.role !== "owner") throw new Error("Only the team's owner can do that.");
+  if (c.role !== "owner") throw new Error("Only the head coach can do that.");
+  await audit(teamId, c.user, "roster.all_players_deleted");
   return c;
 }
 
 export async function newCoachInviteAction(teamId: string): Promise<void> {
-  await requirePermission(teamId, "team.manage");
+  await requirePermission(teamId, "team.manage", "team.coach_invite_created");
   await newCoachInvite(teamId);
   revalidatePath(`/t/${teamId}/settings`);
 }
 
 export async function stopCoachInviteAction(teamId: string): Promise<void> {
-  await requirePermission(teamId, "team.manage");
+  await requirePermission(teamId, "team.manage", "team.coach_invite_stopped");
   await stopCoachInvite(teamId);
   revalidatePath(`/t/${teamId}/settings`);
 }
 
 export async function removeCoachAction(teamId: string, userId: string): Promise<void> {
-  await requirePermission(teamId, "team.manage");
+  await requirePermission(teamId, "team.manage", "team.coach_removed");
   if (/^[0-9a-f-]{36}$/i.test(userId)) await removeCoach(teamId, userId);
   revalidatePath(`/t/${teamId}/settings`);
 }
@@ -417,7 +419,7 @@ export async function removeCoachAction(teamId: string, userId: string): Promise
 // ---------- player data ----------
 /** Delete one player and everything Reps saved about them. */
 export async function deletePlayerAction(teamId: string, playerId: string): Promise<void> {
-  await requirePermission(teamId, "roster.manage");
+  await requirePermission(teamId, "roster.manage", "roster.player_deleted");
   if (/^[0-9a-f-]{36}$/i.test(playerId)) await deletePlayer(teamId, playerId);
   revalidatePath(`/t/${teamId}/roster`);
 }
@@ -468,7 +470,7 @@ export async function readAheadAction(teamId: string): Promise<Result<{ ahead: R
 /** Every player's job and the motion for the picked play, laid onto the coach's lineup (may start reading a drawing; ask again). */
 export async function drawPlayAction(teamId: string, call: Record<string, unknown>, lineup: unknown): Promise<Result<{ result: DrawResult }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "drawPlayAction");
     const s = (v: unknown) => String(v ?? "").slice(0, 40);
     const side = (v: unknown) => (v === "LEFT" ? "LEFT" : v === "RIGHT" ? "RIGHT" : "");
     const players = z.array(PlayerSchema).max(20).parse(lineup);
@@ -499,7 +501,7 @@ export async function nameDrawingAction(teamId: string, data: unknown): Promise<
 /** Save a play drawn in the builder: a new one, or changes to a drawn or converted play (back to "to check"). */
 export async function saveBuiltPlayAction(teamId: string, playId: string | null, data: unknown): Promise<Result<{ playId: string }>> {
   try {
-    const { team } = await requireEditor(teamId);
+    const { team } = await requireEditor(teamId, "saveBuiltPlayAction");
     if (playId) {
       if (!/^[0-9a-f-]{36}$/i.test(playId)) throw new Error("Play not found.");
       const current = await getPlay(teamId, playId);
@@ -519,7 +521,7 @@ export async function saveBuiltPlayAction(teamId: string, playId: string | null,
 /** Save a blocking scheme's rules; every play blocked with it is redrawn. */
 export async function saveSchemeAction(teamId: string, scheme: TeamScheme): Promise<Result<{ plays: number; matched: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveSchemeAction");
     const r = await saveScheme(teamId, scheme);
     revalidatePath(`/t/${teamId}/plays`);
     return { ok: true, plays: r.plays, matched: r.matched };
@@ -531,7 +533,7 @@ export async function saveSchemeAction(teamId: string, scheme: TeamScheme): Prom
 /** Back to Reps' rules for one of its schemes, or remove one the coach added. */
 export async function resetSchemeAction(teamId: string, key: string): Promise<Result<{ plays: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "resetSchemeAction");
     const r = await resetScheme(teamId, String(key));
     revalidatePath(`/t/${teamId}/plays`);
     return { ok: true, plays: r.plays };
@@ -543,7 +545,7 @@ export async function resetSchemeAction(teamId: string, key: string): Promise<Re
 /** The defensive fronts this team sees (blocking is drawn and quizzed against these). */
 export async function saveFrontsAction(teamId: string, fronts: string[]): Promise<Result<{ fronts: string[] }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveFrontsAction");
     return { ok: true, fronts: await saveFronts(teamId, Array.isArray(fronts) ? fronts.map(String) : []) };
   } catch (err) {
     return fail(err);
@@ -553,7 +555,7 @@ export async function saveFrontsAction(teamId: string, fronts: string[]): Promis
 /** Give every run play its blocking scheme from its name (plays read before schemes existed). */
 export async function assignSchemesAction(teamId: string): Promise<Result<{ matched: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "assignSchemesAction");
     const matched = await assignSchemes(teamId);
     revalidatePath(`/t/${teamId}/plays`);
     return { ok: true, matched };
@@ -565,7 +567,7 @@ export async function assignSchemesAction(teamId: string): Promise<Result<{ matc
 /** Copy this team's blocking schemes to another team the coach has. */
 export async function copyBlockingAction(teamId: string, toTeamId: string): Promise<Result<{ redrawn: number; matched: number }>> {
   try {
-    const { user } = await requireEditor(teamId);
+    const { user } = await requireEditor(teamId, "copyBlockingAction");
     if (!(await teamsForUser(user.id)).some((t) => t.id === toTeamId)) throw new Error("You don't coach that team.");
     const r = await copyBlocking(teamId, toTeamId);
     revalidatePath(`/t/${toTeamId}/plays`);
@@ -578,7 +580,7 @@ export async function copyBlockingAction(teamId: string, toTeamId: string): Prom
 /** Save the Playbook's current filter as a named view. */
 export async function saveViewAction(teamId: string, name: string, query: string): Promise<Result<{ views: PlaybookView[] }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveViewAction");
     const views = await saveView(teamId, String(name), String(query));
     revalidatePath(`/t/${teamId}/plays`);
     return { ok: true, views };
@@ -589,7 +591,7 @@ export async function saveViewAction(teamId: string, name: string, query: string
 
 export async function deleteViewAction(teamId: string, id: string): Promise<Result<{ views: PlaybookView[] }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "deleteViewAction");
     const views = await deleteView(teamId, String(id));
     revalidatePath(`/t/${teamId}/plays`);
     return { ok: true, views };
@@ -605,7 +607,7 @@ export async function saveFormationAction(
   movePlays = false,
 ): Promise<Result<{ formation: TeamFormation; moved: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveFormationAction");
     const r = await saveFormation(teamId, input, { movePlays: Boolean(movePlays) });
     revalidatePath(`/t/${teamId}/plays/formations`);
     return { ok: true, ...r };
@@ -616,7 +618,7 @@ export async function saveFormationAction(
 
 export async function deleteFormationAction(teamId: string, id: string): Promise<Result<object>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "deleteFormationAction");
     await deleteFormation(teamId, String(id));
     revalidatePath(`/t/${teamId}/plays/formations`);
     return { ok: true };
@@ -628,7 +630,7 @@ export async function deleteFormationAction(teamId: string, id: string): Promise
 /** Save formation drawings from the playbook as the team's formations, in one tap. */
 export async function saveFormationsFromPlaysAction(teamId: string, playIds: string[]): Promise<Result<{ saved: number }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "saveFormationsFromPlaysAction");
     const ids = (Array.isArray(playIds) ? playIds : []).filter((x) => PLAY_ID.test(String(x))).slice(0, 200);
     const { playbookFormations } = await import("@/server/formations");
     const list = (await playbookFormations(teamId)).filter((f) => ids.includes(f.id));

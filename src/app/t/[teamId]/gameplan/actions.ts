@@ -10,7 +10,7 @@ const fail = (err: unknown): { ok: false; error: string } => ({ ok: false, error
 
 export async function createPlanAction(teamId: string, opponent: string, gameDate: string | null): Promise<Result<{ id: string }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "createPlanAction");
     const p = await createPlan(teamId, String(opponent), gameDate ? String(gameDate) : null);
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true, id: p.id };
@@ -21,7 +21,7 @@ export async function createPlanAction(teamId: string, opponent: string, gameDat
 
 export async function updatePlanAction(teamId: string, id: string, patch: Record<string, unknown>): Promise<Result> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "updatePlanAction");
     await updatePlan(teamId, String(id), patch);
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -37,7 +37,7 @@ export async function lookKeyAction(text: string, side: Side): Promise<Result<{ 
 
 export async function addToPlanAction(teamId: string, id: string, playId: string): Promise<Result> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "addToPlanAction");
     await addToPlan(teamId, String(id), String(playId));
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -48,7 +48,7 @@ export async function addToPlanAction(teamId: string, id: string, playId: string
 
 export async function deletePlanAction(teamId: string, id: string): Promise<Result> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "deletePlanAction");
     await deletePlan(teamId, String(id));
     revalidatePath(`/t/${teamId}/gameplan`);
     return { ok: true };
@@ -59,7 +59,7 @@ export async function deletePlanAction(teamId: string, id: string): Promise<Resu
 
 export async function sendPlanAction(teamId: string, id: string): Promise<Result<{ plays: number; name: string }>> {
   try {
-    await requireEditor(teamId);
+    await requireEditor(teamId, "sendPlanAction");
     const r = await sendPlan(teamId, String(id));
     revalidatePath(`/t/${teamId}/gameplan`);
     revalidatePath(`/t/${teamId}/install`);

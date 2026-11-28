@@ -692,6 +692,35 @@ Checked in a browser: the role is offered, the handover swaps the two roles, the
 
 Not built: an admin at the school level across Varsity, JV and Freshman. Today an admin is added per team. That belongs with the program level.
 
+### Changing the head coach needs two people, and everything is logged (2026-11-28)
+
+Jeremy: an admin should be able to change the head coach, with a secondary approval; and this, like basically everything, needs an audit log. Migration `0028_audit` adds `audit_log` and `head_coach_changes`.
+
+**Changing the head coach**
+
+- The head coach handing over his own seat still takes effect at once.
+- An admin can only ask. Nothing changes until a second person approves: the head coach or another admin. The person who asked cannot approve, and neither can the person named.
+- The request shows as a banner on the roles page with Approve, Decline, or (for the asker) Cancel. One request at a time per team.
+- If a team has nobody else who can approve (the head coach left and one admin remains), RepWon approves or declines it on the admin page.
+- An admin cannot name himself.
+
+**Audit log** ("Who did what", under Coaches and roles; head coach and admins only)
+
+- Rows are only ever added. Nothing in the app edits or deletes one. Each has who, what, when, and the particulars. The person's name is copied in, so the record still reads right after an account is removed.
+- Logged with particulars: role changes, permission changes, resets, every step of a head coach change, and RepWon's changes to what a school has.
+- Logged by name: invites and coach removals, join code resets, settings, roster changes including deletions, opponents, games, scout plays and scout installs, opening the playbook print page, and 60 of Install's changing actions (approving a play, saving a game plan, installs, naming, and so on).
+
+Limits, stated plainly:
+
+- **Not logged:** signing in, a coach joining by invite link, anything a player does, pages merely viewed, and RepWon's AI switches and caps. A handful of constant background actions (upload pieces, name suggestions while drawing, job polling) are left out on purpose.
+- **Most entries say what was done but not to which play or opponent.** Access and product entries carry full particulars; the rest carry the action name only. Adding the particulars is follow-up work.
+- **Install and Breakdown entries are written when the action starts**, so an action that then fails still shows. Access entries are written after the change succeeds.
+- **Printing through the browser is not seen by the server.** Opening the print page is logged; pressing Print is not.
+- The log is deleted with its team if a team is ever deleted. Nothing in the app deletes teams today.
+- There is no RepWon-wide view of the log yet, only per team.
+
+Checked in a browser: an admin's request changes nothing, the admin gets no Approve button, the head coach approves and the roles swap, and the three steps appear in the log.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.

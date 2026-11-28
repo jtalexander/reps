@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { safeCall } from "@/lib/safe-call";
 import { customizable, PERMISSION_INFO, PERMISSIONS, PRODUCT_LABEL, ROLE_HELP, ROLE_LABEL, ROLES, type Permission, type Role } from "@/shared/access/permissions";
-import { makeHeadCoachAction, resetRolePermissionsAction, setCoachRoleAction, setRolePermissionAction } from "./actions";
+import { cancelHeadCoachChangeAction, decideHeadCoachChangeAction, makeHeadCoachAction, resetRolePermissionsAction, setCoachRoleAction, setRolePermissionAction } from "./actions";
 
 export interface CoachRow {
   userId: string;
@@ -17,7 +17,17 @@ const GROUPS = ["install", "breakdown", "shared"] as const;
 const GROUP_LABEL = { install: PRODUCT_LABEL.install, breakdown: PRODUCT_LABEL.breakdown, shared: "Both apps" };
 
 /** Each coach's role, and a grid of what each role may do. Changes save as they are made. */
-export function AccessEditor({ teamId, coaches, allowed, changed, headCoach }: { teamId: string; coaches: CoachRow[]; allowed: Record<Role, Permission[]>; changed: boolean; headCoach: boolean }) {
+/** A head coach change an admin asked for, waiting on a second person. */
+export interface PendingChange {
+  id: string;
+  to: string;
+  askedBy: string;
+  /** this viewer asked for it (can cancel), may decide it (approve or decline), or can only watch */
+  yours: boolean;
+  canDecide: boolean;
+}
+
+export function AccessEditor({ teamId, coaches, allowed, changed, headCoach, pending }: { teamId: string; coaches: CoachRow[]; allowed: Record<Role, Permission[]>; changed: boolean; headCoach: boolean; pending: PendingChange | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -31,6 +41,32 @@ export function AccessEditor({ teamId, coaches, allowed, changed, headCoach }: {
   };
   return (
     <div className="flex flex-col gap-6">
+      {pending && (
+        <section className="card flex flex-col gap-2 border-brand p-4 text-sm" aria-live="polite">
+          <h2 className="text-2xl">Head coach change waiting</h2>
+          <p>
+            {pending.askedBy} asked to make <b>{pending.to}</b> the head coach. It takes effect when a second person approves: the head coach or another admin, not {pending.askedBy} and not {pending.to}.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {pending.canDecide && (
+              <>
+                <button className="btn btn-primary min-h-9 px-3 text-sm" disabled={busy} onClick={() => run(() => decideHeadCoachChangeAction(teamId, pending.id, true))}>
+                  Approve
+                </button>
+                <button className="btn btn-outline min-h-9 px-3 text-sm" disabled={busy} onClick={() => run(() => decideHeadCoachChangeAction(teamId, pending.id, false))}>
+                  Decline
+                </button>
+              </>
+            )}
+            {pending.yours && (
+              <button className="btn btn-outline min-h-9 px-3 text-sm" disabled={busy} onClick={() => run(() => cancelHeadCoachChangeAction(teamId, pending.id))}>
+                Cancel the request
+              </button>
+            )}
+            {!pending.canDecide && <span className="text-muted">{pending.yours ? "You asked, so someone else has to approve. If nobody on the team can, RepWon will." : "You can't approve a change that names you."}</span>}
+          </div>
+        </section>
+      )}
       <section className="card flex flex-col gap-3 p-4">
         <h2 className="text-2xl">Coaches</h2>
         <ul className="flex flex-col text-sm">
@@ -44,15 +80,16 @@ export function AccessEditor({ teamId, coaches, allowed, changed, headCoach }: {
                 <span className="text-muted">{ROLE_LABEL.owner}</span>
               ) : (
                 <span className="flex flex-wrap items-center gap-3">
-                  {headCoach && (
+                  {!c.you && !pending && (
                     <button
                       className="text-muted underline"
                       disabled={busy}
                       onClick={() => {
-                        if (window.confirm(`Make ${c.name} the head coach? You stay on the team as an admin.`)) void run(() => makeHeadCoachAction(teamId, c.userId));
+                        const ask = headCoach ? `Make ${c.name} the head coach? You stay on the team as an admin.` : `Ask to make ${c.name} the head coach? A second person has to approve before anything changes.`;
+                        if (window.confirm(ask)) void run(() => makeHeadCoachAction(teamId, c.userId));
                       }}
                     >
-                      Make head coach
+                      {headCoach ? "Make head coach" : "Ask to make head coach"}
                     </button>
                   )}
                   <select className="input w-auto py-2" value={c.role} disabled={busy} aria-label={`${c.name}'s role`} onChange={(e) => run(() => setCoachRoleAction(teamId, c.userId, e.target.value))}>
