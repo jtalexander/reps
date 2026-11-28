@@ -630,6 +630,19 @@ Not checked: the integration test suite, which needs the real test database and 
 
 Worth knowing: in the scout builder, "Save this lineup as a formation" saves to **our** formations, as it does everywhere. That may be what a coach wants (a name for their look) or not; say if it should be hidden there.
 
+## 14. Scout naming, 2026-11-28
+
+Jeremy: the scout builder must not save a lineup into our formations; opponent formations and plays are named in our terms, kept in each opponent's scout playbook; where we have nothing similar the app names it; play names are suggested, from our naming scheme where possible. The reason: a scout team runs cards efficiently only when the names are familiar.
+
+Built:
+
+- In the scout builder, "Save this lineup as a formation" is gone.
+- Names are suggested as the coach draws, and at once when the lineup came from film. Our words first: the formation of ours that lines up the same way, the play of ours drawn the same way, or the concept word in our naming rules.
+- Where nothing of ours fits, a plain name is filled in from common terms: the formation from its shape ("GUN TRIPS", "I PRO", "GUN EMPTY TRIPS"), the play from what was drawn ("VERTICALS", "HITCH-CORNER", "OUTSIDE RUN"). A note says it was named that way, and the coach can change it.
+- Each opponent's cards show their formation name and sit together by formation.
+
+No AI is used for these names; it is matching and rules, so it costs nothing per play.
+
 ## Sources for the outside facts
 
 - GPU prices: [RunPod's 2026 provider comparison](https://www.runpod.io/articles/guides/top-serverless-gpu-clouds), [RunPod vs Modal listed prices, September 2026](https://www.glamdringresearch.com/post/runpod-vs-modal), [Modal per-second pricing summary](https://markaicode.com/pricing/modal-pricing/), [six providers compared](https://tech-insider.org/gpu-cloud-providers-serverless-gpu-pricing-modal-runpod-nebius-2026/)

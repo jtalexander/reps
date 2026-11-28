@@ -15,7 +15,12 @@ export default async function OpponentPlaybook({ params }: PageProps<"/t/[teamId
   const opponent = await getOpponent(teamId, opponentId);
   if (!opponent) notFound();
   const plays = await listScoutPlays(teamId, opponentId);
-  const cards = (side: "offense" | "defense") => plays.filter((p) => p.side === side).map((p) => ({ id: p.id, name: p.name, data: p.data, inInstall: p.inInstall, source: p.source }));
+  // cards of the same formation sit together
+  const cards = (side: "offense" | "defense") =>
+    plays
+      .filter((p) => p.side === side)
+      .sort((a, b) => a.data.formation.name.localeCompare(b.data.formation.name))
+      .map((p) => ({ id: p.id, name: p.name, data: p.data, inInstall: p.inInstall, source: p.source }));
   const base = `/t/${teamId}/scout/${opponentId}`;
   return (
     <div className="flex flex-col gap-5">

@@ -4,6 +4,7 @@ import { score, sensitivity, readPlayers } from "@/breakdown/marking/evaluate";
 import { MarkedFrameSchema, solveFrame, type Landmark } from "@/breakdown/marking/types";
 import { readFormation } from "@/breakdown/rules/formation";
 import { lineupFromRead } from "@/breakdown/rules/lineup";
+import { genericFormation, genericFormationOf, genericPlay } from "@/breakdown/rules/name";
 import { lineupDistance, matchFormation } from "@/breakdown/rules/match";
 import { applyHomography, fromPlayFrame, lateralYards, NFHS_11, solveHomography, spotOf, toPlayFrame, type Homography, type LateralRef, type PlayPoint } from "@/shared/field";
 
@@ -231,5 +232,28 @@ describe("a lineup for the play builder", () => {
     const ids = lineupFromRead(readFormation(tripsRight)).map((p) => p.id);
     expect(new Set(ids).size).toBe(11);
     expect(ids).toEqual(expect.arrayContaining(["X", "Z", "H", "F", "QB", "RB"]));
+  });
+});
+
+describe("plain names when nothing of ours fits", () => {
+  it("names formations from their shape, in common terms", () => {
+    expect(genericFormation(readFormation(tripsRight))).toEqual({ formation: "GUN TRIPS", dir: "RIGHT" });
+    expect(genericFormation(readFormation(gunDoubles))).toEqual({ formation: "GUN DOUBLES", dir: "RIGHT" });
+    expect(genericFormation(readFormation(proIRight))).toEqual({ formation: "I PRO", dir: "RIGHT" });
+    expect(genericFormation(readFormation(empty)).formation).toBe("GUN EMPTY TRIPS");
+    expect(genericFormation(readFormation(tripsRight.map((p) => P(-p.x, p.y))))).toEqual({ formation: "GUN TRIPS", dir: "LEFT" });
+  });
+
+  it("names a play from what was drawn, and says nothing before anything is drawn", () => {
+    const lineup = lineupFromRead(readFormation(tripsRight));
+    expect(genericFormationOf({ players: lineup })?.formation).toBe("GUN TRIPS");
+    expect(genericPlay({ players: lineup })).toBeNull();
+    const route = (name: string) => ({ name, depth_yards: "unknown" as const, break_direction: "unknown" as const, notes: null, path: null });
+    const verts = lineup.map((p) => (["X", "Z", "H", "F"].includes(p.id) ? { ...p, assignment_type: "route" as const, route: route("go") } : p));
+    expect(genericPlay({ players: verts })).toEqual({ play: "VERTICALS", playDir: "" });
+    const combo = lineup.map((p) => (p.id === "Z" ? { ...p, assignment_type: "route" as const, route: route("hitch") } : p.id === "F" ? { ...p, assignment_type: "route" as const, route: route("corner") } : p));
+    expect(genericPlay({ players: combo })).toEqual({ play: "HITCH-CORNER", playDir: "" });
+    const run = lineup.map((p) => (p.id === "RB" ? { ...p, assignment_type: "carry" as const, path: [[2, 1], [8, 4]] as Array<[number, number]> } : p));
+    expect(genericPlay({ players: run })).toEqual({ play: "OUTSIDE RUN", playDir: "RIGHT" });
   });
 });

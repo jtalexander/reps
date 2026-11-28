@@ -9,4 +9,6 @@ export { requireCoach, teamsForUser } from "@/server/teams";
 export { requirePlayer } from "@/server/player-session";
 export { getBlocking } from "@/server/blocking";
 export { getNaming } from "@/teach/naming";
+export { nameDrawnPlay } from "@/teach/name-drawing";
+export type { NameGuess } from "@/teach/name-drawing";
 export { listFormations } from "@/server/formations";

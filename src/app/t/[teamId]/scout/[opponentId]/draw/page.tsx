@@ -6,7 +6,7 @@ import { emptyPlay, isDefense, type PlayData, type Player } from "@/shared/footb
 import { getBlocking, getNaming, listFormations, requireCoach } from "@/shared/teams";
 import { DefenseBuilder } from "../../../plays/build/defense-builder";
 import { PlayBuilder } from "../../../plays/build/play-builder";
-import { saveScoutPlayAction } from "../../actions";
+import { nameScoutPlayAction, saveScoutPlayAction } from "../../actions";
 
 export const metadata = { title: "Draw a scout play" };
 
@@ -72,14 +72,14 @@ export default async function DrawScoutPlay({ params, searchParams }: PageProps<
         <h1 className="text-4xl">{editing ? "Edit their play" : defense ? "Draw their defensive call" : "Draw their play"}</h1>
         <p className="max-w-prose text-sm text-muted">
           {fromFilm
-            ? "The lineup came from the snap you marked on film. Draw what each player did, name it, and save it to their playbook."
-            : "Draw it the way they run it. It saves to their scout playbook, not yours. Formation names come from your own naming, so they will be close but not exact."}
+            ? "The lineup came from the snap you marked on film. Draw what each player did and save it to their playbook. Names are suggested in your words as you draw."
+            : "Draw it the way they run it. It saves to their scout playbook, not yours. The formation and play are named in your words where one of yours fits, and with a plain name where none does. Change any name you like."}
         </p>
       </div>
       {defense ? (
         <DefenseBuilder teamId={teamId} naming={naming} start={start && isDefense(start) ? start : null} playId={editing} formations={formations.map((f) => ({ id: f.id, name: f.name, players: f.players }))} save={save} doneHref={back} />
       ) : (
-        <PlayBuilder teamId={teamId} naming={naming} start={start} playId={editing} schemes={blocking.schemes} fronts={blocking.fronts} routeTree={team.routeTree ?? null} formationMode={null} save={save} doneHref={back} />
+        <PlayBuilder teamId={teamId} naming={naming} start={start} playId={editing} schemes={blocking.schemes} fronts={blocking.fronts} routeTree={team.routeTree ?? null} formationMode={null} save={save} doneHref={back} nameWith={nameScoutPlayAction.bind(null, teamId)} nameAtStart={fromFilm !== null} hideSaveFormation />
       )}
     </div>
   );

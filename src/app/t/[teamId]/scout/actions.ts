@@ -2,7 +2,9 @@
 /** Coach actions for opponents, the schedule and scout playbooks. Every action checks the coach first. */
 import { revalidatePath } from "next/cache";
 import { archiveScoutPlay, deleteGame, deleteOpponent, saveGame, saveOpponent, saveScoutPlay, setScoutInstall, setScoutInstallAll } from "@/breakdown/scout/service";
-import { requireCoach } from "@/shared/teams";
+import { genericFormationOf, genericPlay } from "@/breakdown/rules/name";
+import { PlayDataSchema } from "@/shared/football";
+import { nameDrawnPlay, requireCoach, type NameGuess } from "@/shared/teams";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (err: unknown): { ok: false; error: string } => {
@@ -56,6 +58,43 @@ export async function deleteGameAction(teamId: string, gameId: string): Promise<
     await deleteGame(teamId, gameId);
     fresh(teamId);
     return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * Suggest a name for an opponent's play. Our own words come first: the
+ * formation of ours that lines up the same way, the play of ours drawn the
+ * same way, or the concept in our naming rules. Where nothing of ours fits,
+ * a plain name is filled in, so no scout card goes out unnamed.
+ */
+export async function nameScoutPlayAction(teamId: string, data: unknown): Promise<Result<{ guess: NameGuess }>> {
+  try {
+    await requireCoach(teamId);
+    const play = PlayDataSchema.parse(data);
+    if (play.players.length > 20) throw new Error("Too many players.");
+    const ours = await nameDrawnPlay(teamId, play);
+    const parts = { ...ours.parts };
+    // our playbook's "couldn't tell" notes are replaced by what was filled in instead
+    const notes = ours.notes.filter((n) => !/couldn't match this lineup|^Pick the formation|couldn't tell which concept/.test(n));
+    if (!parts.formation) {
+      const f = genericFormationOf(play);
+      if (f) {
+        parts.formation = f.formation;
+        parts.dir = f.dir;
+        notes.push(`Formation: none of yours lines up like this, so it's named ${f.formation}. Change it if you'd call it something else.`);
+      }
+    }
+    if (!parts.play) {
+      const p = genericPlay(play);
+      if (p) {
+        parts.play = p.play;
+        parts.playDir = p.playDir;
+        notes.push(`Play: nothing in your playbook is drawn like this, so it's named ${p.play}. Change it if you'd call it something else.`);
+      }
+    }
+    return { ok: true, guess: { parts, notes, same: ours.same } };
   } catch (err) {
     return fail(err);
   }

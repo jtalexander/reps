@@ -48,6 +48,7 @@ export function ScoutCards({ teamId, opponentId, cards }: { teamId: string; oppo
               <span className="text-lg">{c.name && c.name !== "unknown" ? c.name : "Unnamed"}</span>
               {c.source === "film" && <span className="text-xs text-muted">from film</span>}
             </div>
+            {c.data.formation.name && c.data.formation.name !== "unknown" && <span className="text-xs tracking-wide text-muted uppercase">{c.data.formation.name}</span>}
             <PlaySvg data={c.data} fit className="block w-full" />
             <div className="flex flex-wrap items-center gap-3 text-sm print:hidden">
               <label className="flex items-center gap-2">
