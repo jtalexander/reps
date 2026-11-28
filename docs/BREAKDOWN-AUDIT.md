@@ -696,6 +696,20 @@ What only Jeremy can supply: a short clip and later a full game; the Hudl breakd
 
 "One drive marked" means a football drive: one series of plays from one game, marked on the film marking page. It is not a storage drive or bucket. Nothing is uploaded for it; the page saves a small file of clicks and answers.
 
+## 17. Vision engine, first cut (2026-11-28)
+
+`services/vision-engine` (Python). Built with the open-source stack and run end to end on a CPU:
+
+- RF-DETR Small for detection, ByteTrack for tracking, jersey-color team split, an optional fixed field mapping from spots marked on the film marking page, and the result file from 3.3 (positions over time, team, confidences, run time).
+- `LICENSES.md`: every direct dependency and the weights, and a scan of all 85 installed packages. Nothing is GPL or AGPL and Ultralytics is not present. Two things are not permissive and are listed there: NVIDIA's GPU runtime libraries, and the LGPL FFmpeg inside the OpenCV package.
+- Unit tests for the team split, the field mapping and the result file.
+
+What the one test run showed, on a public sample clip of two basketball players: both found with high confidence, tracked, and split into two teams. One player was lost behind the other and came back as a new track. About 3 frames a second on a CPU including model load, so a CPU is fine for trying a short clip and useless for a game.
+
+It has not seen football film. Wide sideline film has players a fraction of the size of that sample, twenty-two of them, in piles. Nothing here says how well it will do; the first real clip will.
+
+Session note: the detection weights and sample clip are downloaded from `repo.roboflow.com` and `media.roboflow.com`. A cloud environment named "reps" that allows those two hosts was created for this repository.
+
 ## Sources for the outside facts
 
 - GPU prices: [RunPod's 2026 provider comparison](https://www.runpod.io/articles/guides/top-serverless-gpu-clouds), [RunPod vs Modal listed prices, September 2026](https://www.glamdringresearch.com/post/runpod-vs-modal), [Modal per-second pricing summary](https://markaicode.com/pricing/modal-pricing/), [six providers compared](https://tech-insider.org/gpu-cloud-providers-serverless-gpu-pricing-modal-runpod-nebius-2026/)

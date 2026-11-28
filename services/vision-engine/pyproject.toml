@@ -1,0 +1,23 @@
+[project]
+name = "repwon-vision-engine"
+version = "0.1.0"
+description = "RepWon Breakdown: film in, player tracks out. Knows nothing about football concepts, teams' terminology or the web app."
+requires-python = ">=3.11"
+# Permissive licences only (Apache-2.0, MIT, BSD). See LICENSES.md before adding anything.
+dependencies = [
+  "rfdetr>=1.12,<2",
+  "trackers>=2.7,<3",
+  "supervision>=0.32,<1",
+  "opencv-python-headless>=4.8",
+  "numpy>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["vision_engine"]
