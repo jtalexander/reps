@@ -239,6 +239,13 @@
       "when": 1795892736781,
       "tag": "0033_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795893450802,
+      "tag": "0034_prospect",
+      "breakpoints": true
     }
   ]
 }

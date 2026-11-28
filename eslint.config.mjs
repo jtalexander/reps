@@ -23,6 +23,23 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Prospect, the same way: it reaches teams, the roster, accounts and quiz grades only through src/shared.
+  {
+    files: ["src/prospect/**", "src/app/t/*/prospect/**", "src/app/study/prospect/**", "src/app/trainer/**", "src/app/p/**", "src/app/consent/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/domain/*", "@/server/*", "@/teach/*", "@/library/*", "@/ingest/*", "@/db", "@/db/*", "@/media/*", "@/install/*", "@/breakdown/*"],
+              message: "Prospect imports from @/shared and @/prospect only.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   {
     files: ["src/shared/**"],
     rules: {

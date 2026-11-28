@@ -305,7 +305,7 @@ describe("roles and what a school has", () => {
     expect(permissionsFor("viewer", { viewer: { "results.view": true } })).toEqual(["results.view"]);
   });
 
-  it("products: Install unless turned off, Breakdown only when recorded, trials end, Prospect isn't out", () => {
+  it("products: Install unless turned off, Breakdown only when recorded, trials end, Prospect only when recorded", () => {
     expect(productOn([], "install", "2026-11-28")).toBe(true);
     expect(productOn([], "breakdown", "2026-11-28")).toBe(false);
     const rows = [
@@ -316,7 +316,8 @@ describe("roles and what a school has", () => {
     expect(productOn(rows, "breakdown", "2026-11-28")).toBe(true);
     expect(productOn(rows, "breakdown", "2026-12-02")).toBe(false);
     expect(productOn(rows, "install", "2026-11-28")).toBe(false);
-    expect(productOn(rows, "prospect", "2026-11-28")).toBe(false);
+    expect(productOn(rows, "prospect", "2026-11-28")).toBe(true);
+    expect(productOn([], "prospect", "2026-11-28")).toBe(false);
   });
 });
 
