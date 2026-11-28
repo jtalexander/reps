@@ -6,6 +6,9 @@ import { readFormation } from "@/breakdown/rules/formation";
 import { lineupFromRead } from "@/breakdown/rules/lineup";
 import { genericFormation, genericFormationOf, genericPlay } from "@/breakdown/rules/name";
 import { lineupDistance, matchFormation } from "@/breakdown/rules/match";
+import { gradeDrawing } from "@/domain/draw-grade";
+import { emptyPlay } from "@/domain/play";
+import { looksLike } from "@/server/teach-media";
 import { can, permissionsFor, productOn, STANDARD } from "@/shared/access/permissions";
 import { applyHomography, fromPlayFrame, lateralYards, NFHS_11, solveHomography, spotOf, toPlayFrame, type Homography, type LateralRef, type PlayPoint } from "@/shared/field";
 
@@ -313,5 +316,32 @@ describe("roles and what a school has", () => {
     expect(productOn(rows, "breakdown", "2026-12-02")).toBe(false);
     expect(productOn(rows, "install", "2026-11-28")).toBe(false);
     expect(productOn(rows, "prospect", "2026-11-28")).toBe(false);
+  });
+});
+
+describe("grades and teaching media", () => {
+  it("a drawn play earns full, half or no credit", () => {
+    const route = { name: "out", depth_yards: 10, break_direction: "out" as const, notes: null, path: null };
+    const z = { id: "Z", position: "Z", x: 14, y: 0, on_ball: true, side: "right" as const, split: null, assignment_type: "route" as const, route, block: null, path: null, notes: null };
+    const play = { ...emptyPlay("TEST"), players: [z] };
+    const pen = { style: "solid" as const, end: "arrow" as const };
+    const draw = (pts: Array<[number, number]>) => gradeDrawing(play, "Z", { pts, pen });
+    // a 10-yard out, drawn right
+    expect(draw([[14, 0], [14, 10], [20, 10]])).toMatchObject({ correct: true, score: 1 });
+    // the right route at the wrong depth: half
+    expect(draw([[14, 0], [14, 4], [20, 4]])).toMatchObject({ correct: false, score: 0.5 });
+    // a block instead of a route: nothing
+    expect(gradeDrawing(play, "Z", { pts: [[14, 0], [14, 2]], pen: { style: "solid", end: "t" } })).toMatchObject({ correct: false, score: 0 });
+  });
+
+  it("an upload has to be the picture or video it says it is", () => {
+    const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)]);
+    expect(looksLike("image/jpeg", bytes(0xff, 0xd8, 0xff, 0xe0))).toBe(true);
+    expect(looksLike("image/png", bytes(0x89, 0x50, 0x4e, 0x47))).toBe(true);
+    expect(looksLike("video/webm", bytes(0x1a, 0x45, 0xdf, 0xa3))).toBe(true);
+    expect(looksLike("video/mp4", new Uint8Array([0, 0, 0, 0x20, ...[..."ftypisom"].map((c) => c.charCodeAt(0)), 0, 0, 0, 0]))).toBe(true);
+    // a script renamed to a picture is refused, and so is a type that isn't on the list
+    expect(looksLike("image/png", new TextEncoder().encode("<script>alert(1)</script>"))).toBe(false);
+    expect(looksLike("image/svg+xml", bytes(0x3c, 0x73, 0x76, 0x67))).toBe(false);
   });
 });

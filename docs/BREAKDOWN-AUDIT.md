@@ -758,6 +758,34 @@ Limits:
 - Subscriptions are still per team, with no prices, invoices or payments. It records what was sold, not billing.
 - Checked in a browser: a visit is timed, the coach sees it, a set shows 33% with one right, one to review and one not answered, and a trial with an end date shows as ending soon. Not checked: a long session across many pages, and the Results page with a full roster.
 
+### Grades right or wrong; pictures and video for concepts and signals (2026-11-28)
+
+Jeremy: a question is pass or fail for most question types, 5 of 10 right is 50%, and draw-the-play questions can earn partial credit. And coaches need to upload pictures and video to teach concepts and the signals for play calls. Migration `0030_teach_media` adds `teach_media` and one nullable column, `answers.score`.
+
+**Grades**
+
+- An assigned study set is graded right or wrong per question on the player's latest answer: right answers over all the set's questions. 5 of 10 is 50%. A question not answered yet is not right. Own-words answers count as right or wrong too, by the same call the app already makes when it marks them.
+- A drawn play earns 1, one half, or 0. Half is the right job with one thing off: the right route at the wrong depth, the right route or pull going the wrong way. Anything else wrong is 0.
+- Drawn plays are in the real-play quizzes, not in study sets, so the half credit shows in the real-play quiz percentages (by player, by play, by question type). Spaced repetition still treats only a fully right drawing as known.
+- Drawn answers from before this change have no stored credit and keep counting as right or wrong.
+
+**Pictures and video** (Install menu, "Media")
+
+- A coach uploads a picture or a short video and says what it teaches: **a signal** (with the call it means) or **a concept** (attached to a topic).
+- Players see signals on a new Signals page, linked from Study when there are any, and see a concept's pictures and videos at the top of that topic's lesson. Time on the Signals page is counted with the rest of their usage.
+- Pictures are shrunk in the browser to 1600 pixels on the long side before they are sent. Videos go up in 4 MB pieces, each retried on a dropped connection, with progress shown. Limit: 60 MB a video, which is a signal or a rep, not a practice.
+- The server checks the first bytes really are a JPEG, PNG, WebP, MP4, MOV or WebM, whatever the file is named. A refused or abandoned upload leaves nothing behind.
+- **Private to the team.** These show players. A file is served only to that team's coaches and signed-in players, in ranges of at most one piece; there is no public link, and a signed-out request gets "not found".
+- Uploading and removing need the "change the playbook" permission and are logged.
+
+Limits:
+
+- **60 MB is a ceiling set by where files are stored today.** Game and practice film still waits on the storage bucket; this is for teaching clips.
+- **A video is stored as uploaded.** Nothing converts it. A phone's MP4 or MOV plays in every current browser; an unusual format may not.
+- Media can be attached to a topic or marked as a signal. It cannot yet be attached to one play, one lesson, or a wristband signal entry, and a quiz question cannot show one.
+- No approval step: what a coach with the permission uploads is visible to players at once.
+- Checked in a browser: a 3000-pixel picture stored at 45 KB; a 12.7 MB video stored in 4 pieces, served in ranges, byte-for-byte identical on the way back, and playing in the page; a signed-out request refused; a script renamed to a picture refused; the player's Signals page and lesson showing them. Not checked: an iPhone MOV, and upload over a poor connection.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.

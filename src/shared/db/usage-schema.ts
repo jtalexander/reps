@@ -7,7 +7,7 @@
 import { foreignKey, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { players, teams } from "./tables";
 
-export const ACTIVITY_KINDS = ["home", "lesson", "study_set", "practice", "quiz", "plays", "scout", "film", "ask"] as const;
+export const ACTIVITY_KINDS = ["home", "lesson", "study_set", "practice", "quiz", "plays", "scout", "film", "ask", "media"] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 export const playerActivity = pgTable(

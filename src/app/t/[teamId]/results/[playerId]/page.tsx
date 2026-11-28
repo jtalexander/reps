@@ -109,7 +109,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
               {(
                 [
                   ["Play quizzes taken", (c: typeof week) => `${c.playQuizzes.finished} finished of ${c.playQuizzes.started}`],
-                  ["Play quiz questions", (c: typeof week) => (c.playQuizzes.answers ? `${c.playQuizzes.right} of ${c.playQuizzes.answers} right` : "none")],
+                  ["Play quiz questions", (c: typeof week) => (c.playQuizzes.answers ? `${Math.round(c.playQuizzes.right * 10) / 10} of ${c.playQuizzes.answers} right` : "none")],
                   ["Practice questions", (c: typeof week) => (c.practice.answers ? `${c.practice.answers} answered, ${Math.round(c.practice.score * 100)}%` : "none")],
                   ["Lesson check questions", (c: typeof week) => (c.lessonChecks.answers ? `${c.lessonChecks.answers} answered, ${Math.round(c.lessonChecks.score * 100)}%` : "none")],
                   ["Lessons finished", (c: typeof week) => String(c.lessonsFinished)],
@@ -134,7 +134,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
             <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2">
               <span className="text-lg">{s.name}</span>
               <span className="tabular-nums">
-                <b>{Math.round(s.grade * 100)}%</b>{" "}
+                <b>{Math.round(s.grade * 100)}%</b> ({s.right.length} of {s.questions}){" "}
                 <span className="text-muted">
                   · {s.right.length} right, {s.review.length} to review, {s.notAnswered} not answered · {statusLabel[s.status]}
                   {s.dueDate ? ` · due ${s.dueDate}` : ""}
@@ -149,7 +149,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
                     <li key={q.questionId} className="border-t border-line py-1.5">
                       {q.prompt}
                       <span className="block text-xs text-muted">
-                        {q.topic} · {Math.round((q.score ?? 0) * 100)}% on the latest try · {q.tries} {q.tries === 1 ? "try" : "tries"}
+                        {q.topic} · missed on the latest try · {q.tries} {q.tries === 1 ? "try" : "tries"}
                       </span>
                     </li>
                   ))}
@@ -172,7 +172,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
                 </ul>
               </div>
             )}
-            {s.notAnswered > 0 && <p className="mt-3 text-muted">{s.notAnswered} of {s.questions} questions not answered yet; they count as zero in the grade.</p>}
+            {s.notAnswered > 0 && <p className="mt-3 text-muted">{s.notAnswered} of {s.questions} questions not answered yet. The grade is right answers out of all {s.questions}.</p>}
           </details>
         ))}
       </section>

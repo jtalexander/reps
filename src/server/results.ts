@@ -4,6 +4,12 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { answers, players, plays } from "@/db/schema";
 
+/**
+ * Credit earned: 1 for a right answer, 0 for a wrong one, and the part
+ * earned on a drawn play. 5 right out of 10 is 50%.
+ */
+const CREDIT = sql<number>`coalesce(sum(coalesce(${answers.score}, case when ${answers.correct} then 1 else 0 end)), 0)::float`;
+
 export async function completeness(teamId: string, database: Db = db) {
   const [r] = await database
     .select({
@@ -28,7 +34,7 @@ export async function resultsByPlay(teamId: string, sinceDays?: number, database
       playId: answers.playId,
       name: plays.name,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       players: sql<number>`count(distinct ${answers.playerId})::int`,
       playersMissing: sql<number>`count(distinct ${answers.playerId}) filter (where not ${answers.correct})::int`,
     })
@@ -46,7 +52,7 @@ export async function resultsByType(teamId: string, playerId?: string, database:
     .select({
       quizType: answers.quizType,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       avgMs: sql<number>`avg(${answers.responseMs})::int`,
     })
     .from(answers)
@@ -61,7 +67,7 @@ export async function resultsByPlayer(teamId: string, database: Db = db) {
       name: players.name,
       positions: players.positions,
       total: sql<number>`count(${answers.id})::int`,
-      correct: sql<number>`count(${answers.id}) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       avgMs: sql<number>`coalesce(avg(${answers.responseMs}), 0)::int`,
       lastAt: sql<Date | null>`max(${answers.createdAt})`,
     })
@@ -79,7 +85,7 @@ export async function playerPlayResults(teamId: string, playerId: string, databa
       name: plays.name,
       quizType: answers.quizType,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
     })
     .from(answers)
     .innerJoin(plays, eq(plays.id, answers.playId))

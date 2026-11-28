@@ -171,6 +171,8 @@ export async function answerQuestion(
   // A timed-out speed question arrives with given = "" and counts as a miss.
   let correct = isCorrect(q, args.given);
   let note: string | null = null;
+  // every question is right or wrong, except a drawn play, which can earn half credit
+  let score: number | null = null;
   if (q.kind === "draw") {
     // a drawn answer: checked against the play like a coach would
     const drawn = DrawnSchema.safeParse(safeJson(args.given));
@@ -179,6 +181,7 @@ export async function answerQuestion(
       const terms = TermsSchema.parse(t?.terms ?? {});
       const g = gradeDrawing(play.data, String(q.answer), drawn.data, { flip: q.diagram?.flip, routeLabel: (k) => term(terms, "routes", k) });
       correct = g.correct;
+      score = g.score;
       note = g.note;
     } else note = "Draw your line from your spot, then check it.";
   }
@@ -193,6 +196,7 @@ export async function answerQuestion(
       questionId: String(args.index),
       quizType: q.type,
       correct,
+      score,
       responseMs: Math.max(0, Math.min(args.responseMs, 600_000)),
     })
     .onConflictDoNothing()

@@ -3,9 +3,11 @@
  * assigned study set his grade, what he got right and what he needs to go
  * over again. Scoped by team.
  *
- * A study set is the assigned quiz. A player's grade on it is his latest
- * answer to each of its approved questions; a question he hasn't answered
- * counts as zero, so the grade is "how much of the assignment he has right".
+ * A study set is the assigned quiz. Each question is right or wrong on the
+ * player's latest answer, and the grade is right answers over all the set's
+ * approved questions: 5 right out of 10 is 50%. A question not answered yet
+ * is not right. (Study-set questions have no drawn plays; those are in the
+ * real-play quizzes, where a drawing can earn half credit.)
  */
 import "server-only";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
@@ -18,7 +20,7 @@ export interface SetQuestion {
   questionId: string;
   topic: string;
   prompt: string;
-  /** his latest answer: 0 to 1, or null when he hasn't answered it */
+  /** the latest answer: 1 right, 0 wrong, or null when not answered yet */
   score: number | null;
   tries: number;
   answeredAt: Date | null;
@@ -44,7 +46,7 @@ const RIGHT = 0.999;
 /** His latest answer and number of tries for every question he has answered. */
 async function latestAttempts(teamId: string, playerId: string, database: Db) {
   const rows = await database
-    .select({ questionId: attempts.questionId, score: attempts.score, createdAt: attempts.createdAt })
+    .select({ questionId: attempts.questionId, correct: attempts.correct, createdAt: attempts.createdAt })
     .from(attempts)
     .where(and(eq(attempts.teamId, teamId), eq(attempts.playerId, playerId)))
     .orderBy(desc(attempts.createdAt));
@@ -54,7 +56,7 @@ async function latestAttempts(teamId: string, playerId: string, database: Db) {
     if (e) {
       e.tries++;
       e.firstDone = r.createdAt;
-    } else by.set(r.questionId, { score: r.score, tries: 1, at: r.createdAt, firstDone: r.createdAt });
+    } else by.set(r.questionId, { score: r.correct ? 1 : 0, tries: 1, at: r.createdAt, firstDone: r.createdAt });
   }
   return by;
 }
@@ -99,7 +101,7 @@ export async function playerCounts(teamId: string, playerId: string, days: numbe
     .from(quizSessions)
     .where(and(eq(quizSessions.teamId, teamId), eq(quizSessions.playerId, playerId), gte(quizSessions.startedAt, since)));
   const [plays] = await database
-    .select({ n: sql<number>`count(*)::int`, right: sql<number>`count(*) filter (where ${answers.correct})::int` })
+    .select({ n: sql<number>`count(*)::int`, right: sql<number>`coalesce(sum(coalesce(${answers.score}, case when ${answers.correct} then 1 else 0 end)), 0)::float` })
     .from(answers)
     .where(and(eq(answers.teamId, teamId), eq(answers.playerId, playerId), gte(answers.createdAt, since)));
   const byMode = await database

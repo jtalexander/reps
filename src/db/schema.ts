@@ -381,6 +381,8 @@ export const answers = pgTable(
     questionId: text().notNull(),
     quizType: text().notNull(),
     correct: boolean().notNull(),
+    /** credit, 0 to 1, for answers that can be partly right (a drawn play); null = all or nothing, per `correct` */
+    score: real(),
     responseMs: integer().notNull(),
     createdAt: createdAt(),
   },
