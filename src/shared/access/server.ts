@@ -208,7 +208,7 @@ export async function setTeamProduct(teamId: string, product: Product, input: { 
 /** Every team's products, for the admin page. */
 export async function allEntitlements(database: Db = db) {
   return database
-    .select({ teamId: teamProducts.teamId, product: teamProducts.product, status: teamProducts.status, plan: teamProducts.plan, endsOn: teamProducts.endsOn, updatedAt: teamProducts.updatedAt, by: users.name })
+    .select({ teamId: teamProducts.teamId, product: teamProducts.product, status: teamProducts.status, plan: teamProducts.plan, startsOn: teamProducts.startsOn, endsOn: teamProducts.endsOn, note: teamProducts.note, updatedAt: teamProducts.updatedAt, by: users.name })
     .from(teamProducts)
     .leftJoin(users, eq(users.id, teamProducts.updatedBy));
 }

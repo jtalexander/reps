@@ -29,15 +29,16 @@ export async function setTeamProductAction(teamId: string, product: string, fd: 
   const status = String(fd.get("status") ?? "");
   const plan = String(fd.get("plan") ?? "");
   const endsOn = String(fd.get("endsOn") ?? "");
+  const note = String(fd.get("note") ?? "").trim().slice(0, 300);
   if (!UUID.test(teamId) || !(PRODUCTS as readonly string[]).includes(product) || !(PRODUCT_STATUSES as readonly string[]).includes(status)) return;
   await setTeamProduct(
     teamId,
     product as Product,
-    { status: status as ProductStatus, plan: (PLANS as readonly string[]).includes(plan) ? (plan as Plan) : null, endsOn: /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? endsOn : null },
+    { status: status as ProductStatus, plan: (PLANS as readonly string[]).includes(plan) ? (plan as Plan) : null, endsOn: /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? endsOn : null, note },
     admin.id,
   );
-  await audit(teamId, { id: admin.id, name: `${admin.name} (RepWon)` }, "product.changed", { product, status, plan: plan || null, endsOn: endsOn || null });
-  revalidatePath("/admin");
+  await audit(teamId, { id: admin.id, name: `${admin.name} (RepWon)` }, "product.changed", { product, status, plan: plan || null, endsOn: endsOn || null, note });
+  revalidatePath("/admin/subscriptions");
 }
 
 /** RepWon approves or declines a head coach change for a team with nobody else who can. */

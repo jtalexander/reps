@@ -4,3 +4,4 @@ import "server-only";
 export { db, type Db } from "@/db";
 export * from "./tables";
 export * from "./access-schema";
+export * from "./usage-schema";

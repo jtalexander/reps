@@ -10,6 +10,7 @@ import { scoutInstall } from "@/breakdown/scout/service";
 import { hasProduct } from "@/shared/access/server";
 import { leaveAction, startQuizAction, switchPositionAction } from "./actions";
 import { TeachSection } from "./teach-section";
+import { Usage } from "./usage";
 
 export const metadata = { title: "Study" };
 
@@ -36,6 +37,7 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
+      <Usage kind="home" />
       <header className="flex items-start justify-between">
         <div>
           <div className="eyebrow">{me.team.name}</div>

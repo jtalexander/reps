@@ -8,6 +8,7 @@ import { pageRefs } from "@/teach/page-images";
 import { practiceSet } from "@/teach/service";
 import { audienceOf } from "@/teach/types";
 import { QuestionRunner } from "@/components/question-runner";
+import { Usage } from "../usage";
 
 export const metadata = { title: "Practice" };
 
@@ -24,6 +25,7 @@ export default async function Practice({ searchParams }: PageProps<"/study/pract
   const qs = await practiceSet(me.team.id, me.player.id, group, 10, assigned?.topicIds);
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+      <Usage kind="practice" />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

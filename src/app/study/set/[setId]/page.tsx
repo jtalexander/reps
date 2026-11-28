@@ -8,6 +8,7 @@ import { inGroups, POSITION_GROUPS } from "@/domain/positions";
 import { requirePlayer } from "@/server/player-session";
 import { approvedFor, mastery } from "@/teach/service";
 import { audienceOf } from "@/teach/types";
+import { Usage } from "../../usage";
 
 export const metadata = { title: "Study set" };
 
@@ -33,6 +34,7 @@ export default async function StudySet({ params }: PageProps<"/study/set/[setId]
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+      <Usage kind="study_set" refId={setId} />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

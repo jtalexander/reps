@@ -721,6 +721,43 @@ Limits, stated plainly:
 
 Checked in a browser: an admin's request changes nothing, the admin gets no Approve button, the head coach approves and the roles swap, and the three steps appear in the log.
 
+### Player usage, assigned-set grades, subscriptions, Youth placeholder (2026-11-28)
+
+Jeremy: track players' app usage (time watching film, quizzes taken, study sets studied, practice quizzes); the assigned quiz needs grades, what was right and what needs review; a RepWon admin page for team subscriptions; a youth version later, with a coming-soon placeholder for now.
+
+**Usage** (migration `0029_player_activity`, table `player_activity`)
+
+- Every player page counts the time it is actually in front of the player: it reports every 15 seconds while the tab is showing and stops when the tab is hidden or closed. A glance under two seconds is not recorded. The player is taken from the signed cookie, never from the page.
+- Kinds: study home, lessons, study sets, practice quizzes, play quizzes, looking at plays, scout cards, asking the playbook, and **film**.
+- **Film time is a slot with nothing in it yet.** Players cannot watch film in the app today, so there is nothing to time. When player film exists it reports into the same table and shows in the same columns.
+- Coach Results page: per player for the last 7 days, total time and time by area, and the day last in the app.
+- A player's page: time by area for 7 and 30 days, recent visits, and counts of play quizzes started and finished, play-quiz questions right, practice questions answered with average score, lesson checks, and lessons finished.
+
+**Assigned quiz grades**
+
+- A study set is the assigned quiz. On a player's page each set assigned to that player's positions shows a grade, a status (done, done late, in progress, not started) against the due date, the questions **got right**, and the questions that **need review**, lowest score first, with the number of tries.
+- The grade is the player's latest answer to each approved question in the set. A question not answered yet counts as zero, so the grade reads as "how much of the assignment is right so far".
+- Nothing new is stored for this: it is computed from the answers already kept.
+
+**Subscriptions** (`/admin/subscriptions`, RepWon admins only)
+
+- Every team with Install and Breakdown: on, trial or off; sold as bundle, single module or pilot; last day; a note; when it started and who last changed it.
+- Counts across the top (teams, each product on, on trial, ending within 30 days), a search by team, coach or email, and filters for ending soon, on trial, ended or off, bundle, single module.
+- Each change is written to that team's log.
+
+**Youth**
+
+- "RepWon Youth, coming soon" is on the front page and on the subscriptions page. Nothing can be sold or switched on as Youth yet.
+- The app already has a youth level on a team (it relaxes the approval and quiz rules). That is unchanged and is not the Youth edition.
+
+Limits:
+
+- Time is counted from the day this ships; there is no history before it.
+- Time is what the browser reports. A page left open and visible counts even if nobody is looking, and a player who blocks the reports counts as zero.
+- The grade counts every approved question in the set's topics, including any written for other position groups.
+- Subscriptions are still per team, with no prices, invoices or payments. It records what was sold, not billing.
+- Checked in a browser: a visit is timed, the coach sees it, a set shows 33% with one right, one to review and one not answered, and a trial with an end date shows as ending soon. Not checked: a long session across many pages, and the Results page with a full roster.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.

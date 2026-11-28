@@ -4,6 +4,7 @@ import { requirePlayer } from "@/server/player-session";
 import { quizPlays } from "@/server/quiz";
 import { installPlayIds } from "@/teach/install";
 import { PlayCards } from "./play-cards";
+import { Usage } from "../usage";
 
 export const metadata = { title: "My plays" };
 
@@ -18,6 +19,7 @@ export default async function MyPlays({ searchParams }: PageProps<"/study/plays"
   const start = Math.max(0, plays.findIndex((p) => p.id === play));
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-4 py-4">
+      <Usage kind="plays" />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

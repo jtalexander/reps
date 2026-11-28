@@ -10,6 +10,7 @@ import { approvedFor, practiceSet } from "@/teach/service";
 import { audienceOf } from "@/teach/types";
 import { playsByConcept } from "@/library/concept-plays";
 import { LearnFlow } from "./learn-flow";
+import { Usage } from "../../usage";
 
 export const metadata = { title: "Learn" };
 
@@ -29,6 +30,7 @@ export default async function Learn({ params }: PageProps<"/study/learn/[topicId
   );
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+      <Usage kind="lesson" refId={topicId} />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

@@ -3,6 +3,7 @@ import { scoutInstall } from "@/breakdown/scout/service";
 import { PlaySvg } from "@/components/play-svg";
 import { hasProduct } from "@/shared/access/server";
 import { requirePlayer } from "@/shared/teams";
+import { Usage } from "../usage";
 
 export const metadata = { title: "Scout team" };
 
@@ -13,6 +14,7 @@ export default async function ScoutCards() {
   const groups = [...new Set(rows.map((r) => `${r.opponent} ${r.season}`))];
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
+      <Usage kind="scout" />
       <header>
         <Link href="/study" className="text-sm text-muted underline">
           Study
