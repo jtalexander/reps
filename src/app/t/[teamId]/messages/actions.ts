@@ -1,7 +1,7 @@
 "use server";
 /** Coach actions for messages. Answering needs the messages permission; removing a message and the on/off switch need the head coach or an admin. All logged. */
 import { revalidatePath } from "next/cache";
-import { postAsCoach, removeMessage, setCoachGroups, setMessaging, setThreadStatus } from "@/server/messages";
+import { postAsCoach, removeMessage, setCoachGroups, setEmailPref, setMessaging, setThreadStatus } from "@/server/messages";
 import { audit } from "@/shared/access/audit";
 import { requirePermission } from "@/shared/access/server";
 
@@ -59,6 +59,18 @@ export async function setMessagingAction(teamId: string, enabled: boolean): Prom
   try {
     const { user } = await requirePermission(teamId, "team.manage", "messages.switched", { on: enabled });
     await setMessaging(teamId, enabled, user.id);
+    fresh(teamId);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A coach turns his own message emails on or off. */
+export async function setEmailPrefAction(teamId: string, email: boolean): Promise<Result> {
+  try {
+    const { user } = await requirePermission(teamId, "messages.reply");
+    await setEmailPref(teamId, user.id, email);
     fresh(teamId);
     return { ok: true };
   } catch (err) {

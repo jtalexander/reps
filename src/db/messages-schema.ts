@@ -105,3 +105,16 @@ export const teamMessaging = pgTable("team_messaging", {
   updatedBy: uuid().references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A coach's choice about email when a player writes to him. No row means yes. */
+export const coachNotify = pgTable(
+  "coach_notify",
+  {
+    teamId: team(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: boolean().notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] })],
+);

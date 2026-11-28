@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { coachInbox, GROUP_LABEL, GROUPS, messagingOn, staffGroups, TO_LABEL } from "@/server/messages";
+import { emailConfigured } from "@/lib/email";
+import { coachInbox, emailPref, GROUP_LABEL, GROUPS, messagingOn, staffGroups, TO_LABEL } from "@/server/messages";
 import { ROLE_LABEL, asRole } from "@/shared/access/permissions";
 import { getAccess } from "@/shared/access/server";
-import { MessagingSwitch, MyGroups } from "./client";
+import { EmailMe, MessagingSwitch, MyGroups } from "./client";
 
 export const metadata = { title: "Messages" };
 
@@ -21,7 +22,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
     );
   }
   const me = { id: access.user.id, name: access.user.name, role: access.role };
-  const [inbox, on, staff] = await Promise.all([coachInbox(teamId, me), messagingOn(teamId), staffGroups(teamId)]);
+  const [inbox, on, staff, wantsEmail] = await Promise.all([coachInbox(teamId, me), messagingOn(teamId), staffGroups(teamId), emailPref(teamId, me.id)]);
   const questions = inbox.filter((t) => t.thread.kind === "question");
   const open = questions.filter((t) => t.thread.status === "open");
   const mine = open.filter((t) => t.forYou);
@@ -108,6 +109,11 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
             </li>
           ))}
         </ul>
+        <EmailMe teamId={teamId} on={wantsEmail} address={access.user.email} />
+        <p className="text-muted">
+          One email per thread until you open it. It says who wrote and what about, with a link; the player&rsquo;s words stay in the app.
+          {!emailConfigured() && " Email isn\u2019t set up for RepWon yet, so nothing is sent for now."}
+        </p>
         {uncovered.length > 0 && <p className="text-muted">No coach has picked {uncovered.map((g) => GROUP_LABEL[g] ?? g).join(", ")}. Questions from those players go to the head coach.</p>}
       </section>
     </div>

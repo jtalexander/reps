@@ -14,10 +14,12 @@
 import "server-only";
 import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
-import { coachPositions, messageReads, messages, messageThreads, teamMessaging } from "@/db/messages-schema";
+import { coachNotify, coachPositions, messageReads, messages, messageThreads, teamMessaging } from "@/db/messages-schema";
 import { players, plays, teamCoaches, users } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { POSITION_GROUPS } from "@/domain/positions";
+import { sendEmail, type Email } from "@/lib/email";
+import { asRole, can, type Overrides } from "@/shared/access/permissions";
 
 export type Thread = typeof messageThreads.$inferSelect;
 export type Message = typeof messages.$inferSelect;
@@ -318,4 +320,78 @@ export async function whoAnswers(teamId: string, player: PlayerRef, database: Db
   const head = staff.filter((c) => c.role === "owner");
   const position = staff.filter((c) => c.groups.some((g) => mine.includes(g)));
   return { position_coach: names(position.length ? position : head), coordinator: names(staff.filter((c) => c.role === "coordinator")), head_coach: names(head) };
+}
+
+// ---------- email to coaches ----------
+
+export async function emailPref(teamId: string, userId: string, database: Db = db): Promise<boolean> {
+  const [row] = await database.select({ email: coachNotify.email }).from(coachNotify).where(and(eq(coachNotify.teamId, teamId), eq(coachNotify.userId, userId)));
+  return row?.email ?? true;
+}
+
+export async function setEmailPref(teamId: string, userId: string, email: boolean, database: Db = db) {
+  await database.insert(coachNotify).values({ teamId, userId, email }).onConflictDoUpdate({ target: [coachNotify.teamId, coachNotify.userId], set: { email } });
+}
+
+/**
+ * The emails to send because a player just wrote in a thread: one to each
+ * coach the thread is for, who answers messages, wants email, and had nothing
+ * unread there already (so a coach gets one email per thread until he opens
+ * it, not one per message).
+ *
+ * The email says who wrote and what it is about, and links to the app. It
+ * never carries what the player wrote: a minor's words stay in the app.
+ * `overrides` is the team's changes to what each role may do.
+ */
+export async function coachEmailsFor(teamId: string, threadId: string, origin: string, overrides: Overrides, database: Db = db): Promise<Email[]> {
+  const thread = await getThread(teamId, threadId, database);
+  if (!thread) return [];
+  const staff = await database
+    .select({ id: users.id, name: users.name, email: users.email, role: teamCoaches.role })
+    .from(teamCoaches)
+    .innerJoin(users, eq(users.id, teamCoaches.userId))
+    .where(eq(teamCoaches.teamId, teamId));
+  const [groups, prefs, reads, fromPlayers] = await Promise.all([
+    coachGroups(teamId, database),
+    database.select().from(coachNotify).where(eq(coachNotify.teamId, teamId)),
+    database.select().from(messageReads).where(eq(messageReads.threadId, thread.id)),
+    database
+      .select({ at: messages.createdAt, author: messages.authorName })
+      .from(messages)
+      .where(and(eq(messages.threadId, thread.id), eq(messages.fromCoach, false), isNull(messages.removedAt)))
+      .orderBy(desc(messages.createdAt)),
+  ]);
+  const newest = fromPlayers[0];
+  if (!newest) return [];
+  const covered = new Set(Object.values(groups).flat());
+  const what = thread.kind === "position" ? `wrote in the ${GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup} thread` : thread.aboutLabel ? `asked you about ${thread.aboutLabel}` : "sent you a question";
+  const out: Email[] = [];
+  for (const c of staff) {
+    if (!can(asRole(c.role), "messages.reply", overrides)) continue;
+    if (!forCoach(thread, { id: c.id, name: c.name, role: c.role }, groups[c.id] ?? [], covered)) continue;
+    if (prefs.find((p) => p.userId === c.id)?.email === false) continue;
+    // already something from a player he hasn't opened: he has been told
+    const readAt = reads.find((r) => r.reader === userKey(c.id))?.readAt ?? null;
+    const unreadBefore = fromPlayers.slice(1).some((m) => !readAt || m.at > readAt);
+    if (unreadBefore) continue;
+    out.push({
+      to: c.email,
+      subject: `${newest.author} ${what}`,
+      text: `${newest.author} ${what} on RepWon.\n\nRead it and answer here:\n${origin}/t/${teamId}/messages/${thread.id}\n\nThe message itself is not in this email. To stop these emails, open Messages in RepWon and untick "Email me".`,
+    });
+  }
+  return out;
+}
+
+/** Send them. Never throws: a mail problem must not undo a player's message. */
+export async function notifyCoaches(teamId: string, threadId: string, origin: string | null, overrides: Overrides, database: Db = db) {
+  if (!origin) return;
+  try {
+    for (const email of await coachEmailsFor(teamId, threadId, origin, overrides, database)) {
+      const r = await sendEmail(email);
+      if (!r.sent && r.reason === "failed") console.error("message email failed", r.detail);
+    }
+  } catch (err) {
+    console.error("message email failed", err);
+  }
 }

@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { safeCall } from "@/lib/safe-call";
-import { coachReplyAction, removeMessageAction, setMessagingAction, setMyGroupsAction, threadStatusAction } from "./actions";
+import { coachReplyAction, removeMessageAction, setEmailPrefAction, setMessagingAction, setMyGroupsAction, threadStatusAction } from "./actions";
 
 type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
 function useRun() {
@@ -106,5 +106,28 @@ export function MessagingSwitch({ teamId, on }: { teamId: string; on: boolean })
     >
       {on ? "Turn messages off" : "Turn messages on"}
     </button>
+  );
+}
+
+export function EmailMe({ teamId, on, address }: { teamId: string; on: boolean; address: string }) {
+  const { busy, msg, run } = useRun();
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={busy}
+        onChange={(e) => {
+          const next = e.target.checked;
+          void run(() => setEmailPrefAction(teamId, next));
+        }}
+      />
+      Email me at {address} when a player writes to me
+      {msg && (
+        <span role="status" className="text-bad">
+          {msg}
+        </span>
+      )}
+    </label>
   );
 }

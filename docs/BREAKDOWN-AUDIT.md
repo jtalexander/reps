@@ -822,6 +822,33 @@ Jeremy: players can send their position coach, a coordinator or the head coach q
 - A question is about one topic or one approved play by name; it does not link to a timestamp in film.
 - Checked in a browser: asking from a lesson, the coach's list, answering, the unread count, another player refused on both a question and another group's thread, hiding a message, picking positions, the off switch, and the log. Not checked: many players at once, or a thread with hundreds of messages.
 
+### Messages: decisions and coach email (2026-11-28)
+
+Jeremy's answers: messages start **on** for a team; coaches **do** get email; parent access is **not required** (the film product schools already use has none), so none is built.
+
+**Email to coaches** (migration `0032_coach_notify`, one small table for each coach's choice)
+
+- When a player writes, the coach the thread is for gets an email: the coach who has that player's position group, a coordinator, or the head coach, as the question was addressed. For a position thread it is the coaches of that group.
+- One email per thread until the coach opens it, not one per message.
+- **The email never carries what the player wrote.** It says who wrote and what about, with a link into the app. A minor's words stay in the app, not in a coach's personal inbox.
+- Each coach can untick "Email me" on the Messages page. A coach whose role can't answer messages gets none.
+- Sending happens after the player's message is saved and answered, so a slow or failed email never holds up or loses a message.
+
+**To switch it on, three things in Netlify's settings, which only Jeremy can do:**
+
+1. An account with the email service the code uses (Resend), and the sending domain verified there.
+2. Environment variable `RESEND_API_KEY`: the key from that account.
+3. Environment variable `EMAIL_FROM`: the address mail comes from, for example `RepWon <messages@yourdomain>`.
+
+Until both variables are set nothing is sent, and the Messages page says so.
+
+Limits:
+
+- **No email has actually been sent.** The choice of who is emailed and when was run against a test database (addressed coach, fallback to the head coach, no repeat until opened, opt-out, barred role). The call to the email service itself is written from its documented shape and has not been run against the real service.
+- If a question is addressed to a position coach whose role has been barred from answering messages, nobody is emailed; it still shows in every coach's list.
+- Players are never emailed: they have no email on file.
+- Other email (invites, password reset) still does not exist; this adds only message notifications.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.
