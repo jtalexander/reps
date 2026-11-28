@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import type { QuizMode } from "@/domain/srs";
 import { QUIZ_TYPES } from "@/domain/quiz";
-import { clearPlayerCookie, requirePlayer, setPlayerCookie } from "@/server/player-session";
+import { requirePlayer, setStudyChoice, signOutPlayer } from "@/server/player-session";
 import { answerQuestion, startSession } from "@/server/quiz";
 
 const MODES = new Set<string>(["mixed", "speed", ...QUIZ_TYPES]);
@@ -31,11 +31,11 @@ export async function answerAction(sessionId: string, index: number, given: stri
 export async function switchPositionAction(fd: FormData) {
   const me = await requirePlayer();
   const position = String(fd.get("position") ?? "").toUpperCase().slice(0, 4);
-  if (position) await setPlayerCookie({ playerId: me.player.id, teamId: me.team.id, v: me.team.joinCodeVersion, position });
+  if (position) await setStudyChoice({ playerId: me.player.id, position });
   redirect("/study");
 }
 
 export async function leaveAction() {
-  await clearPlayerCookie();
+  await signOutPlayer();
   redirect("/");
 }

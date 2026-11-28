@@ -33,6 +33,9 @@ export async function joinAsCoach(code: string, userId: string, database: Db = d
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(code)) return null;
   const [team] = await database.select({ id: teams.id }).from(teams).where(eq(teams.coachInviteCode, code));
   if (!team) return null;
+  // a player's account can never coach, whatever link it opens
+  const [user] = await database.select({ kind: users.kind }).from(users).where(eq(users.id, userId));
+  if (!user || user.kind === "player") return null;
   await database.insert(teamCoaches).values({ teamId: team.id, userId, role: "coach" }).onConflictDoNothing();
   return team.id;
 }

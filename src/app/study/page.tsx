@@ -51,7 +51,7 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
           </h1>
         </div>
         <form action={leaveAction}>
-          <button className="text-sm text-muted underline">Not you?</button>
+          <button className="text-sm text-muted underline">Sign out</button>
         </form>
       </header>
 

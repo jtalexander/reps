@@ -21,7 +21,7 @@ export default async function Home() {
           I&apos;m a player — join my team
         </Link>
         <Link href="/coach" className="btn btn-outline">
-          Coach sign in
+          Sign in
         </Link>
       </div>
       <ul className="flex flex-col gap-1 border-t border-line pt-4 text-sm text-muted" aria-label="RepWon products">

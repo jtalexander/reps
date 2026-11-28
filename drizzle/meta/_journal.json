@@ -232,6 +232,13 @@
       "when": 1795879888237,
       "tag": "0032_coach_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795892736781,
+      "tag": "0033_accounts",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { players } from "@/db/schema";
 import { requireCoach } from "@/server/teams";
 import { addPlayersAction, deletePlayerAction, removePlayerAction, updatePlayerAction } from "../actions";
+import { rosterAccounts } from "@/shared/accounts/server";
+import { AccountControls } from "./account-controls";
 import { ConfirmButton } from "./confirm-button";
 
 export const metadata = { title: "Roster" };
@@ -16,13 +18,17 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
     .from(players)
     .where(and(eq(players.teamId, teamId), eq(players.active, true)))
     .orderBy(asc(players.name));
+  const accounts = await rosterAccounts(teamId);
+  const claimed = list.filter((p) => accounts.has(p.id)).length;
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-4xl">Roster</h1>
         <p className="mt-1 text-sm text-muted">
-          Players join at <strong>/join</strong> with code <span className="font-mono font-bold tracking-widest">{team.joinCode}</span>, then pick their name. First name and last initial is enough — nothing else is collected. <b>Remove</b> takes a player off the roster but keeps their answers;{" "}
-          <b>Delete for good</b> erases them and everything they did.
+          Players join at <strong>/join</strong> with code <span className="font-mono font-bold tracking-widest">{team.joinCode}</span>, pick their name, and make their own account (a username, a password and a parent or guardian&apos;s email). Once a name has an account, nobody else can use it. First name and last initial is enough. <b>Remove</b> takes a player off the roster but keeps their answers; <b>Delete for good</b> erases them, everything they did and their account.
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          {claimed} of {list.length} {list.length === 1 ? "player has" : "players have"} made an account.
         </p>
       </div>
       <form action={addPlayersAction.bind(null, teamId)} className="card flex flex-col gap-3 p-4">
@@ -64,6 +70,11 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
                   Delete for good
                 </ConfirmButton>
               </form>
+              {accounts.has(p.id) ? (
+                <AccountControls teamId={teamId} playerId={p.id} playerName={p.name} username={accounts.get(p.id)!.username ?? ""} />
+              ) : (
+                <p className="mt-2 border-t border-line pt-2 text-sm text-muted">No account yet.</p>
+              )}
             </li>
           ))}
         </ul>

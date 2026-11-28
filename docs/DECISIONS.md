@@ -5,8 +5,13 @@ Rulings made while building v1 (2026-11-17). Source brief: Jeremy's "Football Pl
 ## Product
 
 - **Standalone app, not part of Chalk.** Jeremy, 2026-11-17: "separate from Chalk. We may add it in later." No shared code or database. Low-level PDF rendering ideas were borrowed; nothing imports Chalk. The Hawks and Spartans PDFs in `../chalk/reference/` are used as test fixtures only.
-- **Players join with team code + name, no account** (Jeremy's pick). A signed httpOnly cookie names the player; resetting the team code bumps `join_code_version` and signs everyone out. Nothing is collected from players beyond first name, last initial, jersey and positions, which the coach enters.
-- **Coaches sign in with email + password** (Better Auth). Magic links and Google can be added when an email provider / OAuth client exists.
+- **Everyone has an account** (Jeremy, 2026-11-28; replaces "players join with team code + name, no account"). One sign-in system (Better Auth `users`) for coaches, players and trainers across Install, Breakdown and Prospect; what an account can do comes from what it is linked to (`team_coaches`, a roster spot via `players.user_id`, later a trainer's grants). Code in `src/shared/accounts/`.
+  - **Players sign in with a username and password and give a parent or guardian's email, never their own** (Jeremy's pick). Youth teams include kids under 13, and collecting a child's own email needs verifiable parental consent (COPPA). The account's `email` column holds a placeholder at `players.repwon.invalid` that nothing can be delivered to. The guardian is told when the account is made and receives password resets.
+  - **A player claims the roster spot the coach made.** The join code gets them to the roster; they tap their name once and make the account. A claimed name can't be picked by anyone else. A coach with `roster.manage` can take the account off a spot (the wrong kid claimed it) or set a new password and read it out. One account can hold a spot on several teams, one per team.
+  - **Hard switch** (Jeremy's pick): the old join cookie stopped working when accounts shipped. Every player makes an account before using anything, Install included.
+  - **Player accounts can't coach.** `users.kind = 'player'` is set only by the server; `requireUser` sends a player to Study and `joinAsCoach` refuses them. Deleting a player deletes the account once it holds no other roster spot.
+  - Resetting the join code no longer signs players out (`join_code_version` is unused); it only stops new players using the old code. Access is taken away on the Roster.
+- **Coaches sign in with email + password** (Better Auth). Password reset by emailed link (`/forgot`, `/reset`) works once `RESEND_API_KEY` and `EMAIL_FROM` are set. Magic links and Google can be added when an OAuth client exists.
 - **Working name "Reps".** Change it in `src/app/layout.tsx` and `src/lib/auth.ts`.
 
 ## The play model

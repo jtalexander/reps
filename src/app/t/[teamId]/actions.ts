@@ -12,6 +12,7 @@ import { players, plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite } from "@/server/coaches";
 import { deleteAllPlayers, deletePlayer } from "@/server/player-data";
+import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
 import { LEVELS, readiness, type Level } from "@/domain/readiness";
 import { TermsSchema } from "@/domain/terms";
@@ -414,6 +415,21 @@ export async function removeCoachAction(teamId: string, userId: string): Promise
   await requirePermission(teamId, "team.manage", "team.coach_removed");
   if (/^[0-9a-f-]{36}$/i.test(userId)) await removeCoach(teamId, userId);
   revalidatePath(`/t/${teamId}/settings`);
+}
+
+// ---------- player accounts ----------
+/** Take the account off a roster spot: the wrong kid claimed the name, or it needs to be claimed again. */
+export async function unlinkAccountAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.account_unlinked", { playerId });
+  if (/^[0-9a-f-]{36}$/i.test(playerId)) await unlinkSpot(teamId, playerId);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** Give a player a new password to read out to them. Shown once; every device they were signed in on is signed out. */
+export async function resetPlayerPasswordAction(teamId: string, playerId: string): Promise<{ password: string | null }> {
+  await requirePermission(teamId, "roster.manage", "roster.password_reset", { playerId });
+  if (!/^[0-9a-f-]{36}$/i.test(playerId)) return { password: null };
+  return { password: await coachResetPassword(teamId, playerId) };
 }
 
 // ---------- player data ----------

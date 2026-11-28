@@ -8,7 +8,7 @@ Read `docs/DECISIONS.md` before changing the play schema, the approval gate or t
 
 ## Stack
 
-Next.js 16.4 App Router · TypeScript · Tailwind v4 · Drizzle + `pg` (embedded-postgres locally, Neon in prod) · Better Auth (coach email + password) · Anthropic SDK (vision extraction, `ANTHROPIC_MODEL`, default `claude-opus-5-5`) · pdfjs-dist + @napi-rs/canvas (render/crop) · Vitest · pnpm 11 · Netlify.
+Next.js 16.4 App Router · TypeScript · Tailwind v4 · Drizzle + `pg` (embedded-postgres locally, Neon in prod) · Better Auth (coaches by email, players by username) · Anthropic SDK (vision extraction, `ANTHROPIC_MODEL`, default `claude-opus-5-5`) · pdfjs-dist + @napi-rs/canvas (render/crop) · Vitest · pnpm 11 · Netlify.
 
 ## Commands
 
@@ -31,11 +31,12 @@ pnpm tsx scripts/breakdown-report.ts marked-frames.json  # Breakdown: formation 
   - `play.ts` the play schema (zod) — the backbone. `"unknown"` = not read yet; `null` = not applicable. Geometry in yards from the ball (x right, y downfield).
   - `routes.ts` route tree (shapes by name + depth, outside-positive frame), `concepts.ts` concept library + `applyConcept` (fills only unknown fields; tracks `suggested` and `from_concept`), `defense.ts` generated fronts/coverages/read-key roles, `readiness.ts` the approval gate + QB-ready + level rules, `quiz.ts` question generators, `srs.ts` Leitner scheduling + quiz builder, `terms.ts` coach terminology, `extraction.ts` the model's output schema + pixel→PlayData conversion.
 - `src/ingest/` — `pdf.ts` (render, text layer), `boxes.ts` (play box detection: bordered frames first, XY-cut fallback, grid presets), `calibrate.ts` (LOS + yard scale from the crop), `extract.ts` (Claude call, retries, refusal handling).
-- `src/server/` — services, all team-scoped by `teamId` arguments: `teams.ts` (auth guards `requireCoach`), `player-session.ts` (signed join cookie), `ingest.ts` (upload → render → crop → extract), `plays.ts` (save/approve/concept propagation), `quiz.ts` (sessions, server-side grading, diagram sanitizing), `results.ts`.
+- `src/server/` — services, all team-scoped by `teamId` arguments: `teams.ts` (auth guards `requireCoach`; `requireUser` turns player accounts away), `player-session.ts` (the signed-in player's roster spot; a cookie only remembers which team and position), `ingest.ts` (upload → render → crop → extract), `plays.ts` (save/approve/concept propagation), `quiz.ts` (sessions, server-side grading, diagram sanitizing), `results.ts`.
 - `src/app/t/[teamId]/` coach pages + `actions.ts` (every action calls `requireCoach` first). `src/app/join`, `src/app/study` player pages. `src/components/play-svg.tsx` the one renderer.
 - `src/shared/` — the layer every RepWon product may import: `field/` (the coordinate standard, field dimensions, picture-to-field mapping), `football/` and `teams/` (re-exports of Install's play record, formations and coach guards until those files move). Imports no product.
 - `src/breakdown/` — film breakdown (see `docs/BREAKDOWN-AUDIT.md`). Imports only `@/shared` and itself; ESLint enforces it. So far: `rules/` (formation read from anonymous pre-snap positions, team formation name match, lineup for the play builder), `marking/` (hand-marking page at `/t/[teamId]/film/mark`, scoring, noise test), `db/schema.ts` (`opponents`, `games`, `scout_plays`) and `scout/service.ts` (opponents by season and staff, schedule, scout playbooks, the week's scout install). Pages: `/t/[teamId]/scout`, `/t/[teamId]/schedule`, `/study/scout`. `scripts/breakdown-report.ts` prints per-field accuracy from a marked-frames export.
 - `src/shared/access/` — `permissions.ts` (roles, standard permissions, products; pure) and `server.ts` (`getAccess`, `requirePermission`, `requireProduct`, `requireEditor`, product tracking). Tables `team_products` and `team_role_permissions` in `src/shared/db/access-schema.ts`. `src/app/t/[teamId]/product-shell.tsx` is the two-app frame (switch, menus, print guard).
+- `src/shared/accounts/` — one sign-in system for coaches, players and trainers: `rules.ts` (usernames, passwords, placeholder emails; pure) and `server.ts` (a player claims a roster spot and makes an account, `claimSpot`, `unlinkSpot`, `coachResetPassword`, `requestReset`). Pages: `/join/[code]/[playerId]`, `/sign-in`, `/forgot`, `/reset`; coach controls on the Roster.
 - `src/shared/usage/` and `src/app/study/usage.tsx` — player time in the app (`player_activity`): add `<Usage kind="..." />` to any new player page. `src/server/player-report.ts` grades assigned study sets. `/admin/subscriptions` is where RepWon sets what each team has.
 - Teaching pictures and video: `src/server/teach-media.ts` (`teach_media`, stored in 4 MB pieces), served only by `src/app/teach-media/[id]/route.ts` to the team's coaches and players; coach page `/t/[teamId]/media`, players at `/study/signals` and in a topic's lesson.
 - Email: `src/lib/email.ts` (Resend; a no-op until `RESEND_API_KEY` and `EMAIL_FROM` are set). Message emails to coaches never include the player's text.
@@ -50,7 +51,8 @@ pnpm tsx scripts/breakdown-report.ts marked-frames.json  # Breakdown: formation 
 - Quiz answers and explanations never reach the client before the player answers; diagrams sent to players go through `diagramData()` (strips names, reads, and the hidden player's route).
 - Every query on team data filters by `team_id`. Never look up a play/upload/session by id alone.
 - A coach edit to a field removes it from `suggested`, `from_concept` and `field_confidence` — concept edits must not overwrite what a coach typed.
-- Player data is first name + last initial, jersey, positions. Nothing else. Teaching pictures and videos may show players: they are team-private, never given a public link, and never used outside the team.
+- Player data is first name + last initial, jersey, positions, and their account: a username and a parent or guardian's email. Never ask a player for their own email, a birthday, a phone number or a photo.
+- A player's identity comes from their account (`players.user_id`), never from a cookie or a form field. `users.kind` and `users.guardian_email` are set only by the server (`input: false` in `src/lib/auth.ts`); a player account must never reach a coach page or accept a coach invite. Teaching pictures and videos may show players: they are team-private, never given a public link, and never used outside the team.
 - Messages involve minors: every coach with `messages.reply` can read every thread (never build a channel only one coach and one player can see), players only reach each other through their position group's thread, players send text only, and messages are hidden (`removed_at`) but never deleted.
 - Grades: a question is right or wrong; only a drawn play earns half credit (`answers.score`). Use the credit sum in `src/server/results.ts`, not a count of `correct`.
 - Changes are logged. Pass the action name as the last argument (`requireEditor(teamId, "nameAction")`, `requirePermission(teamId, "scout.edit", "scout.play_saved")`) or call `audit()` from `src/shared/access/audit.ts`. The `audit_log` table is add-only: never update or delete rows.
@@ -59,7 +61,7 @@ pnpm tsx scripts/breakdown-report.ts marked-frames.json  # Breakdown: formation 
 
 ## Gotchas
 
-- The test Postgres will not start as root (cloud sessions): unit tests still run with a config that has no `globalSetup`; integration tests need a non-root user.
+- The test Postgres will not start as root (cloud sessions): unit tests still run with a config that has no `globalSetup`; integration tests need a non-root user (`setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME=/tmp/x TMPDIR=/tmp/x ./node_modules/.bin/vitest run` works once `node_modules/.vite-temp` is writable by that user).
 - Scripts importing `src/server/*` need `NODE_OPTIONS=--conditions=react-server` (the `server-only` package).
 - Long bash heredocs mangle backslashes; write files with the Write tool.
 - Test Postgres runs with `io_method=sync`: PG18 io workers outlive the postmaster on Windows and hold the port.

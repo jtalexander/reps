@@ -42,7 +42,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
       <section className="card flex flex-col gap-2 p-4">
         <h2 className="font-semibold">Join code</h2>
         <p className="font-mono text-3xl font-bold tracking-[0.3em]">{team.joinCode}</p>
-        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it signs every player out; they rejoin with the new code.</p>
+        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it stops the old code from working for new players. Players who already made their account stay signed in; to take a player&apos;s access away, use the Roster.</p>
         <form action={resetJoinCodeAction.bind(null, teamId)}>
           <button className="btn btn-ghost">Reset code</button>
         </form>
