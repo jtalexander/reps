@@ -16,6 +16,8 @@ export default function Privacy() {
         <li>The name and positions your coach enters (first name and last initial is enough), and a jersey number if your coach adds one.</li>
         <li>Your answers to quiz questions, how long they took, and when each question comes back for review.</li>
         <li>Which lessons you&apos;ve read, questions you ask about the playbook, and questions you flag as wrong.</li>
+        <li>How long you spend in each part of the app.</li>
+        <li>Messages you send your coaches or your position group, if your team uses messages.</li>
       </ul>
       <p>
         Players don&apos;t make an account: no email, password, birthday, phone number, address or photo is asked for. You join with your team&apos;s code and pick your
@@ -23,6 +25,10 @@ export default function Privacy() {
       </p>
       <h2 className="text-2xl">Who sees it</h2>
       <p>Only your team&apos;s coaches. Other teams never see your name or answers. Reps doesn&apos;t sell data or show ads.</p>
+      <p>
+        Messages are never private between one coach and one player: every coach on your team who answers messages can read all of them, and the people in your position
+        group can read that group&apos;s thread. Messages are kept, not deleted, so there is always a record. A coach can hide a message from players.
+      </p>
       <p>
         When you type an answer in your own words or ask the playbook a question, the text is sent to Anthropic&apos;s Claude AI to grade or answer it. Your name isn&apos;t
         sent with it.

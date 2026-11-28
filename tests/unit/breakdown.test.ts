@@ -8,6 +8,7 @@ import { genericFormation, genericFormationOf, genericPlay } from "@/breakdown/r
 import { lineupDistance, matchFormation } from "@/breakdown/rules/match";
 import { gradeDrawing } from "@/domain/draw-grade";
 import { emptyPlay } from "@/domain/play";
+import { groupsOf } from "@/server/messages";
 import { looksLike } from "@/server/teach-media";
 import { can, permissionsFor, productOn, STANDARD } from "@/shared/access/permissions";
 import { applyHomography, fromPlayFrame, lateralYards, NFHS_11, solveHomography, spotOf, toPlayFrame, type Homography, type LateralRef, type PlayPoint } from "@/shared/field";
@@ -343,5 +344,19 @@ describe("grades and teaching media", () => {
     // a script renamed to a picture is refused, and so is a type that isn't on the list
     expect(looksLike("image/png", new TextEncoder().encode("<script>alert(1)</script>"))).toBe(false);
     expect(looksLike("image/svg+xml", bytes(0x3c, 0x73, 0x76, 0x67))).toBe(false);
+  });
+});
+
+describe("messages", () => {
+  it("a player belongs to the position groups his positions fall in", () => {
+    expect(groupsOf(["X"])).toEqual(["WR"]);
+    expect(groupsOf(["QB", "FS"])).toEqual(["QB", "DB"]);
+    expect(groupsOf(["mike"])).toEqual(["LB"]);
+    expect(groupsOf(["WATERBOY"])).toEqual([]);
+  });
+
+  it("an assistant coach answers messages by default; a view-only coach doesn't", () => {
+    expect(can("coach", "messages.reply")).toBe(true);
+    expect(can("viewer", "messages.reply")).toBe(false);
   });
 });

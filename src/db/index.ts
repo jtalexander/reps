@@ -1,9 +1,10 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as baseSchema from "./schema";
+import * as messagesSchema from "./messages-schema";
 import * as teachSchema from "./teach-schema";
 
-const schema = { ...baseSchema, ...teachSchema };
+const schema = { ...baseSchema, ...teachSchema, ...messagesSchema };
 
 export type Db = NodePgDatabase<typeof schema>;
 

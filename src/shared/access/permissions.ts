@@ -15,13 +15,14 @@ export const PRODUCT_LABEL: Record<Product, string> = { install: "Install", brea
 /** Products that exist only as a name so far. */
 export const COMING_SOON: readonly Product[] = ["prospect"];
 
-export const PERMISSIONS = ["playbook.edit", "playbook.print", "results.view", "scout.edit", "scout.print", "film.breakdown", "schedule.edit", "roster.manage", "team.manage"] as const;
+export const PERMISSIONS = ["playbook.edit", "playbook.print", "results.view", "messages.reply", "scout.edit", "scout.print", "film.breakdown", "schedule.edit", "roster.manage", "team.manage"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const PERMISSION_INFO: Record<Permission, { label: string; product: Product | "shared" }> = {
   "playbook.edit": { label: "Change the playbook, installs, game plans and lessons", product: "install" },
   "playbook.print": { label: "Print the playbook, call sheets and wristbands", product: "install" },
   "results.view": { label: "See players' results", product: "install" },
+  "messages.reply": { label: "Answer players' messages", product: "install" },
   "scout.edit": { label: "Build opponent playbooks and scout installs", product: "breakdown" },
   "scout.print": { label: "Print scout cards", product: "breakdown" },
   "film.breakdown": { label: "Break down film", product: "breakdown" },
@@ -47,7 +48,7 @@ export const STANDARD: Record<Role, readonly Permission[]> = {
   owner: ALL,
   admin: ALL,
   coordinator: ALL.filter((p) => p !== "team.manage"),
-  coach: ["playbook.edit", "results.view", "scout.edit", "film.breakdown"],
+  coach: ["playbook.edit", "results.view", "messages.reply", "scout.edit", "film.breakdown"],
   viewer: [],
 };
 

@@ -8,6 +8,7 @@ import { contextFor, quizPlays } from "@/server/quiz";
 import { installPlayIds } from "@/teach/install";
 import { scoutInstall } from "@/breakdown/scout/service";
 import { hasProduct } from "@/shared/access/server";
+import { messagingOn, playerUnread } from "@/server/messages";
 import { listTeachMedia } from "@/server/teach-media";
 import { leaveAction, startQuizAction, switchPositionAction } from "./actions";
 import { TeachSection } from "./teach-section";
@@ -22,6 +23,8 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
   const thisWeek = await installPlayIds(me.team.id);
   const weekPlays = plays.filter((p) => thisWeek.has(p.id));
   // the opponent's plays the scout team runs this week (cards only, never quizzed)
+  const messagesOn = await messagingOn(me.team.id);
+  const newMessages = messagesOn ? await playerUnread(me.team.id, me.player) : 0;
   const signals = (await listTeachMedia(me.team.id, { purpose: "signal" })).length;
   const scoutCards = (await hasProduct(me.team.id, "breakdown")) ? (await scoutInstall(me.team.id)).length : 0;
   const [due] = await db
@@ -86,6 +89,12 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
             <p className="text-sm text-muted">Your coach&apos;s install topics come first below.</p>
           )}
         </section>
+      )}
+
+      {messagesOn && (
+        <Link href="/study/messages" className="btn btn-ghost min-h-11">
+          Messages{newMessages > 0 ? ` (${newMessages} new)` : ""}
+        </Link>
       )}
 
       {signals > 0 && (

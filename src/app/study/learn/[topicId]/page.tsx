@@ -52,6 +52,9 @@ export default async function Learn({ params }: PageProps<"/study/learn/[topicId
         check={check}
         pages={await pageRefs(me.team.id)}
       />
+      <Link href={`/study/messages?about=topic:${topicId}`} className="text-sm text-muted underline">
+        Ask a coach about {topic.name}
+      </Link>
     </main>
   );
 }

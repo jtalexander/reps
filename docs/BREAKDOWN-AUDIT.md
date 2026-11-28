@@ -786,6 +786,42 @@ Limits:
 - No approval step: what a coach with the permission uploads is visible to players at once.
 - Checked in a browser: a 3000-pixel picture stored at 45 KB; a 12.7 MB video stored in 4 pieces, served in ranges, byte-for-byte identical on the way back, and playing in the page; a signed-out request refused; a script renamed to a picture refused; the player's Signals page and lesson showing them. Not checked: an iPhone MOV, and upload over a poor connection.
 
+### Messages (2026-11-28)
+
+Jeremy: players can send their position coach, a coordinator or the head coach questions about a topic, a play or anything else, and position groups have threads. Migration `0031_messages` adds five tables; nothing existing changes.
+
+**What players do**
+
+- Ask a coach: pick who it is for (position coach, a coordinator, the head coach, each shown with the coach's name), what it is about (general, one of the team's topics, one of its approved plays), and type the question. A topic's lesson has an "Ask a coach about this" link that fills the topic in.
+- Read and write in their position group's thread (receivers, linebackers, and so on). A player in two groups has two.
+- See "Messages (2 new)" on their Study page.
+
+**What coaches do** (Install menu, "Messages")
+
+- "For you": open questions addressed to them. A position-coach question goes to the coach who ticked that player's group, or to the head coach when nobody has. Then questions waiting on other coaches, each position thread, and answered questions.
+- Answer, mark answered or reopen. A player writing again reopens it.
+- Each coach ticks the position groups they coach.
+
+**The safeguards, because the players are minors**
+
+- **No private line between one adult and one player.** Every coach whose role answers messages can read every thread. Who a question is "for" only decides whose list it tops. The screen tells the player so before sending.
+- **Players cannot message each other**, except in their position group's thread, which every coach is in.
+- **Text only.** Players cannot send pictures, files or links that open as anything but text.
+- **Nothing is deleted.** The head coach or an admin can hide a message from players; the staff still sees it, marked as hidden, and the hiding is logged.
+- **A switch.** The head coach or an admin can turn messages off for the team; players can then read but not send.
+- A player can send 30 messages an hour, and a message is at most 1,000 characters.
+- Answering needs a new permission, "Answer players' messages" (standard for everyone but view-only coaches). Replies, hiding, the switch and position picks are in the audit log.
+- The privacy page now says what is kept and who can read it.
+
+**Limits**
+
+- **No notifications outside the app.** No email, text or push: players have no accounts or phone numbers on file, by design. A coach or player sees new messages when they open the app.
+- **Parents are not in it.** Some schools and leagues require a parent or second adult to be copied on any message to a minor. Here every coach can read every thread, but a parent cannot. Check what your district and state association require before turning it on for a school.
+- **Messages are on by default** for a team, with the switch to turn them off.
+- No search, no attachments from coaches, no reactions, no editing.
+- A question is about one topic or one approved play by name; it does not link to a timestamp in film.
+- Checked in a browser: asking from a lesson, the coach's list, answering, the unread count, another player refused on both a question and another group's thread, hiding a message, picking positions, the off switch, and the log. Not checked: many players at once, or a thread with hundreds of messages.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.

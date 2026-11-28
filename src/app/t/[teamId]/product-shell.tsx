@@ -22,6 +22,7 @@ const TABS: Record<ProductKey, ReadonlyArray<readonly [string, string]>> = {
     ["/media", "Media"],
     ["/sets", "Study sets"],
     ["/results", "Results"],
+    ["/messages", "Messages"],
   ],
   breakdown: [
     ["/breakdown", "Home"],

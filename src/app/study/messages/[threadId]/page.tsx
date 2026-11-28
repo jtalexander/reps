@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { GROUP_LABEL, messagingOn, threadForPlayer, TO_LABEL } from "@/server/messages";
+import { requirePlayer } from "@/server/player-session";
+import { Usage } from "../../usage";
+import { ReplyForm } from "../forms";
+
+export const metadata = { title: "Messages" };
+
+const when = (d: Date) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** One thread, as the player sees it. */
+export default async function PlayerThread({ params }: PageProps<"/study/messages/[threadId]">) {
+  const { threadId } = await params;
+  const me = await requirePlayer();
+  const data = await threadForPlayer(me.team.id, me.player, threadId);
+  if (!data) notFound();
+  const { thread, messages } = data;
+  const on = await messagingOn(me.team.id);
+  const group = thread.kind === "position";
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-6">
+      <Usage kind="messages" refId={thread.id} />
+      <header>
+        <Link href="/study/messages" className="text-sm text-muted underline">
+          Messages
+        </Link>
+        <h1 className="mt-1 text-3xl">{group ? (GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup) : thread.subject}</h1>
+        <p className="text-xs text-muted">
+          {group ? "Everyone in your position group and your coaches are here." : `To: ${thread.toRole ? TO_LABEL[thread.toRole] : "Coaches"}${thread.aboutLabel ? ` · About ${thread.aboutLabel}` : ""}`}
+        </p>
+      </header>
+      {messages.length === 0 && <p className="card p-4 text-sm text-muted">Nothing here yet. Start it off.</p>}
+      <ol className="flex flex-col gap-2">
+        {messages.map((m) => (
+          <li key={m.id} className={`card flex flex-col gap-1 p-3 text-sm ${m.fromCoach ? "border-brand" : ""}`}>
+            <span className="flex justify-between gap-2 text-xs text-muted">
+              <span>
+                <b className="text-ink">{m.mine ? "You" : m.author}</b>
+                {m.fromCoach && " · Coach"}
+              </span>
+              <span className="tabular-nums">{when(m.at)}</span>
+            </span>
+            {m.removed ? <span className="text-muted italic">Removed by a coach.</span> : <span className="whitespace-pre-wrap">{m.body}</span>}
+          </li>
+        ))}
+      </ol>
+      {on ? <ReplyForm threadId={thread.id} placeholder={group ? "Write to your group" : "Write back"} /> : <p className="text-sm text-muted">Your coaches have messages turned off.</p>}
+      <p className="text-xs text-muted">Your whole coaching staff can read this.</p>
+    </main>
+  );
+}

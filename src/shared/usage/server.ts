@@ -18,6 +18,7 @@ export const KIND_LABEL: Record<ActivityKind, string> = {
   film: "Film",
   ask: "Asking the playbook",
   media: "Signals, pictures and video",
+  messages: "Messages",
 };
 
 /** One beat from an open player page: start the visit, or add the seconds since the last beat. */
