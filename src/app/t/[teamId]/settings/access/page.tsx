@@ -6,7 +6,7 @@ import { AccessEditor } from "./access-editor";
 
 export const metadata = { title: "Coaches and roles" };
 
-/** Who is on the staff, what role each has, and what each role may do. Only the head coach can change it. */
+/** Who is on the staff, what role each has, and what each role may do. The head coach and admins can change it. */
 export default async function Access({ params }: PageProps<"/t/[teamId]/settings/access">) {
   const { teamId } = await params;
   const access = await getAccess(teamId);
@@ -25,9 +25,9 @@ export default async function Access({ params }: PageProps<"/t/[teamId]/settings
         </p>
       </div>
       {access.can("team.manage") ? (
-        <AccessEditor teamId={teamId} coaches={coaches.map((c) => ({ userId: c.userId, name: c.name, email: c.email, role: asRole(c.role), you: c.userId === access.user.id }))} allowed={allowed} changed={Object.keys(overrides).length > 0} />
+        <AccessEditor teamId={teamId} coaches={coaches.map((c) => ({ userId: c.userId, name: c.name, email: c.email, role: asRole(c.role), you: c.userId === access.user.id }))} allowed={allowed} changed={Object.keys(overrides).length > 0} headCoach={access.role === "owner"} />
       ) : (
-        <p className="card p-4 text-sm text-muted">Only the head coach can change roles. Yours is set by your head coach.</p>
+        <p className="card p-4 text-sm text-muted">Only the head coach or an admin can change roles. Yours is set by them.</p>
       )}
     </div>
   );

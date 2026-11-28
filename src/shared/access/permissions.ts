@@ -30,11 +30,12 @@ export const PERMISSION_INFO: Record<Permission, { label: string; product: Produ
   "team.manage": { label: "Team settings, coaches and roles", product: "shared" },
 };
 
-export const ROLES = ["owner", "coordinator", "coach", "viewer"] as const;
+export const ROLES = ["owner", "admin", "coordinator", "coach", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
-export const ROLE_LABEL: Record<Role, string> = { owner: "Head coach", coordinator: "Coordinator", coach: "Assistant coach", viewer: "View only" };
+export const ROLE_LABEL: Record<Role, string> = { owner: "Head coach", admin: "Admin", coordinator: "Coordinator", coach: "Assistant coach", viewer: "View only" };
 export const ROLE_HELP: Record<Role, string> = {
   owner: "Everything, including coaches and roles.",
+  admin: "Sets the team up and keeps it running: everything the head coach can do. For the person who handles the technology, coach or not.",
   coordinator: "Everything except team settings and roles.",
   coach: "Works on the playbook, scout and film. Can't print or change the roster or schedule.",
   viewer: "Can look, can't change or print anything.",
@@ -44,6 +45,7 @@ const ALL = [...PERMISSIONS];
 /** What each role can do before a head coach changes anything. */
 export const STANDARD: Record<Role, readonly Permission[]> = {
   owner: ALL,
+  admin: ALL,
   coordinator: ALL.filter((p) => p !== "team.manage"),
   coach: ["playbook.edit", "results.view", "scout.edit", "film.breakdown"],
   viewer: [],
@@ -52,7 +54,7 @@ export const STANDARD: Record<Role, readonly Permission[]> = {
 /** A team's changes to the standard: role -> permission -> allowed. */
 export type Overrides = Partial<Record<Role, Partial<Record<Permission, boolean>>>>;
 
-/** Permissions a head coach may hand out or take away. The head coach keeps everything, and only he manages the team. */
+/** Permissions that may be handed out or taken away. The head coach keeps everything; managing the team belongs to the head coach and admins and is not on the grid. */
 export const customizable = (role: Role, p: Permission) => role !== "owner" && p !== "team.manage";
 
 export function can(role: Role, permission: Permission, overrides: Overrides = {}): boolean {

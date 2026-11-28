@@ -389,6 +389,7 @@ export async function resetJoinCodeAction(teamId: string): Promise<void> {
 }
 
 // ---------- coaches ----------
+/** The head coach himself, not an admin: for the one thing that can't be undone (deleting every player's data). */
 async function requireOwner(teamId: string) {
   const c = await requirePermission(teamId, "team.manage");
   if (c.role !== "owner") throw new Error("Only the team's owner can do that.");
@@ -396,19 +397,19 @@ async function requireOwner(teamId: string) {
 }
 
 export async function newCoachInviteAction(teamId: string): Promise<void> {
-  await requireOwner(teamId);
+  await requirePermission(teamId, "team.manage");
   await newCoachInvite(teamId);
   revalidatePath(`/t/${teamId}/settings`);
 }
 
 export async function stopCoachInviteAction(teamId: string): Promise<void> {
-  await requireOwner(teamId);
+  await requirePermission(teamId, "team.manage");
   await stopCoachInvite(teamId);
   revalidatePath(`/t/${teamId}/settings`);
 }
 
 export async function removeCoachAction(teamId: string, userId: string): Promise<void> {
-  await requireOwner(teamId);
+  await requirePermission(teamId, "team.manage");
   if (/^[0-9a-f-]{36}$/i.test(userId)) await removeCoach(teamId, userId);
   revalidatePath(`/t/${teamId}/settings`);
 }

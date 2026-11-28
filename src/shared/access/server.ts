@@ -73,7 +73,7 @@ export async function requireProduct(teamId: string, product: Product) {
 // ---------- head coach: roles on his team ----------
 
 export async function setCoachRole(teamId: string, userId: string, role: Role, database: Db = db) {
-  if (!ROLES.includes(role) || role === "owner") throw new Error("Pick coordinator, assistant coach or view only.");
+  if (!ROLES.includes(role) || role === "owner") throw new Error("Pick admin, coordinator, assistant coach or view only.");
   // the head coach's own row never changes here
   const [row] = await database
     .update(teamCoaches)
@@ -89,6 +89,23 @@ export async function setRolePermission(teamId: string, role: Role, permission: 
     .insert(teamRolePermissions)
     .values({ teamId, role, permission, allowed, updatedBy: by })
     .onConflictDoUpdate({ target: [teamRolePermissions.teamId, teamRolePermissions.role, teamRolePermissions.permission], set: { allowed, updatedBy: by } });
+}
+
+/**
+ * Hand the head coach's seat to another coach on the team. The person giving
+ * it up stays on as an admin, so whoever set the team up can pass it to the
+ * head coach and keep running it for him.
+ */
+export async function transferHeadCoach(teamId: string, fromUserId: string, toUserId: string, database: Db = db) {
+  if (fromUserId === toUserId) throw new Error("That coach already is the head coach.");
+  await database.transaction(async (tx) => {
+    const [from] = await tx.select({ role: teamCoaches.role }).from(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, fromUserId)));
+    const [to] = await tx.select({ role: teamCoaches.role }).from(teamCoaches).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, toUserId)));
+    if (from?.role !== "owner") throw new Error("Only the head coach can hand over his seat.");
+    if (!to) throw new Error("Coach not found.");
+    await tx.update(teamCoaches).set({ role: "admin" }).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, fromUserId)));
+    await tx.update(teamCoaches).set({ role: "owner" }).where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.userId, toUserId)));
+  });
 }
 
 /** Back to the standard permissions for every role. */

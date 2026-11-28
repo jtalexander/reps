@@ -25,7 +25,7 @@ export async function requireUser(next = "/coach"): Promise<SessionUser> {
 }
 
 /** The team, if this user coaches it; 404 otherwise (never reveal other teams). */
-export async function requireCoach(teamId: string): Promise<{ user: SessionUser; team: Team; role: "owner" | "coordinator" | "coach" | "viewer" }> {
+export async function requireCoach(teamId: string): Promise<{ user: SessionUser; team: Team; role: "owner" | "admin" | "coordinator" | "coach" | "viewer" }> {
   const user = await requireUser(`/t/${teamId}`);
   if (!/^[0-9a-f-]{36}$/i.test(teamId)) notFound();
   const row = await db

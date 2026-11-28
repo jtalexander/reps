@@ -282,6 +282,10 @@ describe("roles and what a school has", () => {
     expect(can("owner", "team.manage")).toBe(true);
     expect(can("coordinator", "team.manage")).toBe(false);
     expect(can("coordinator", "playbook.print")).toBe(true);
+    // an admin runs the team for the head coach: everything, and managing the team can't be taken away
+    expect(STANDARD.admin).toEqual(STANDARD.owner);
+    expect(can("admin", "team.manage", { admin: { "team.manage": false } })).toBe(true);
+    expect(can("admin", "playbook.print", { admin: { "playbook.print": false } })).toBe(false);
     expect(can("coach", "playbook.edit")).toBe(true);
     expect(can("coach", "playbook.print")).toBe(false);
     expect(can("coach", "scout.print")).toBe(false);

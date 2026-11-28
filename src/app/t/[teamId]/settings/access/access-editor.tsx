@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { safeCall } from "@/lib/safe-call";
 import { customizable, PERMISSION_INFO, PERMISSIONS, PRODUCT_LABEL, ROLE_HELP, ROLE_LABEL, ROLES, type Permission, type Role } from "@/shared/access/permissions";
-import { resetRolePermissionsAction, setCoachRoleAction, setRolePermissionAction } from "./actions";
+import { makeHeadCoachAction, resetRolePermissionsAction, setCoachRoleAction, setRolePermissionAction } from "./actions";
 
 export interface CoachRow {
   userId: string;
@@ -17,7 +17,7 @@ const GROUPS = ["install", "breakdown", "shared"] as const;
 const GROUP_LABEL = { install: PRODUCT_LABEL.install, breakdown: PRODUCT_LABEL.breakdown, shared: "Both apps" };
 
 /** Each coach's role, and a grid of what each role may do. Changes save as they are made. */
-export function AccessEditor({ teamId, coaches, allowed, changed }: { teamId: string; coaches: CoachRow[]; allowed: Record<Role, Permission[]>; changed: boolean }) {
+export function AccessEditor({ teamId, coaches, allowed, changed, headCoach }: { teamId: string; coaches: CoachRow[]; allowed: Record<Role, Permission[]>; changed: boolean; headCoach: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -43,13 +43,26 @@ export function AccessEditor({ teamId, coaches, allowed, changed }: { teamId: st
               {c.role === "owner" ? (
                 <span className="text-muted">{ROLE_LABEL.owner}</span>
               ) : (
-                <select className="input w-auto py-2" value={c.role} disabled={busy} aria-label={`${c.name}'s role`} onChange={(e) => run(() => setCoachRoleAction(teamId, c.userId, e.target.value))}>
-                  {ROLES.filter((r) => r !== "owner").map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABEL[r]}
-                    </option>
-                  ))}
-                </select>
+                <span className="flex flex-wrap items-center gap-3">
+                  {headCoach && (
+                    <button
+                      className="text-muted underline"
+                      disabled={busy}
+                      onClick={() => {
+                        if (window.confirm(`Make ${c.name} the head coach? You stay on the team as an admin.`)) void run(() => makeHeadCoachAction(teamId, c.userId));
+                      }}
+                    >
+                      Make head coach
+                    </button>
+                  )}
+                  <select className="input w-auto py-2" value={c.role} disabled={busy} aria-label={`${c.name}'s role`} onChange={(e) => run(() => setCoachRoleAction(teamId, c.userId, e.target.value))}>
+                    {ROLES.filter((r) => r !== "owner").map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABEL[r]}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               )}
             </li>
           ))}
@@ -74,7 +87,7 @@ export function AccessEditor({ teamId, coaches, allowed, changed }: { teamId: st
         </div>
         <p className="max-w-prose text-sm text-muted">Every coach can see everything in the apps your school has. These boxes are about changing things and printing. Tick or untick to fit your staff; it saves as you go.</p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] text-left text-sm">
+          <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="text-muted">
               <tr>
                 <th className="py-1 font-normal"></th>

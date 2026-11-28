@@ -679,6 +679,19 @@ Honest limits:
 - Products are tracked per team. When the program level (Varsity, JV, Freshman under one school) is built, what a school bought should move up to the program.
 - Checked in a browser against the stand-in database: lock and "not on your plan", the switch and colors, assistant blocked from printing, head coach granting print, view-only blocked from scout editing and film marking. Not checked in a browser: the admin page's product form, and a View-only coach pressing an Install button. Integration tests still cannot run in the cloud session.
 
+### Admin role (added 2026-11-28)
+
+Jeremy: some head coaches are not technologists, so a school needs someone, coach or not, who is in charge of making RepWon work for them.
+
+- A fifth role, **Admin**, sits beside the head coach: everything the head coach can do, including settings, coaches, roles and invites. A team can have several.
+- The head coach or an admin gives the role on the roles page. Managing the team cannot be unticked for an admin; anything else can.
+- **Handing over the head coach's seat.** The person who sets a team up is its head coach to begin with. If that is the technology person, he invites the real head coach and presses "Make head coach": the coach becomes head coach, and he stays on as an admin. Only the current head coach can do this.
+- One thing stays with the head coach alone: deleting every player's data.
+
+Checked in a browser: the role is offered, the handover swaps the two roles, the new admin still manages roles and settings, and only the head coach sees the handover button.
+
+Not built: an admin at the school level across Varsity, JV and Freshman. Today an admin is added per team. That belongs with the program level.
+
 ## 16. Plan from here
 
 In order. Items 1 to 3 need nothing from Jeremy.

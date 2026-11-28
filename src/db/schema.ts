@@ -165,7 +165,7 @@ export const teamCoaches = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     /** owner = head coach; see src/shared/access/permissions.ts for what each role may do */
-    role: text().$type<"owner" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
+    role: text().$type<"owner" | "admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] })],
