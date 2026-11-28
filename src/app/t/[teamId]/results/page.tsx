@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { pct, resultsByPlay, resultsByPlayer } from "@/server/results";
-import { requireCoach } from "@/server/teams";
+import { notFound } from "next/navigation";
+import { getAccess } from "@/shared/access/server";
 import { gameReady, setProgress } from "@/teach/progress";
 
 const tone = (p: number) => (p >= 85 ? "bg-ok-bg text-ok" : p >= 60 ? "bg-warn-bg text-warn" : "bg-bad-bg text-bad");
@@ -9,7 +10,8 @@ export const metadata = { title: "Results" };
 
 export default async function Results({ params }: PageProps<"/t/[teamId]/results">) {
   const { teamId } = await params;
-  await requireCoach(teamId);
+  // players' results are a permission: a role without it can't open them
+  if (!(await getAccess(teamId)).can("results.view")) notFound();
   const byPlayer = await resultsByPlayer(teamId);
   const byPlay = await resultsByPlay(teamId);
   const ready = await gameReady(teamId);

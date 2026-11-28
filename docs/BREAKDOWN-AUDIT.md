@@ -674,7 +674,7 @@ Honest limits:
 
 - **Print blocking is a deterrent, not a lock.** A screenshot or a phone photo still works. Nothing in a browser can prevent that.
 - **Coaches who join by invite link become Assistant coaches**, as before, but an assistant can no longer print, change the schedule or manage the roster until the head coach changes the role. This changes what existing assistants can do.
-- **"View" is not limited by role.** Every coach on a team can see everything in the apps the school has, including results unless the page is later gated. The `results.view` box is recorded but not yet enforced on the results page.
+- **"View" is not limited by role**, with one exception: players' results pages need the "See players' results" permission. Otherwise every coach on a team can see everything in the apps the school has.
 - **Install's buttons are not hidden for a View-only coach.** The action refuses with a message; a form-style button shows an error page. Hiding them is follow-up work.
 - Products are tracked per team. When the program level (Varsity, JV, Freshman under one school) is built, what a school bought should move up to the program.
 - Checked in a browser against the stand-in database: lock and "not on your plan", the switch and colors, assistant blocked from printing, head coach granting print, view-only blocked from scout editing and film marking. Not checked in a browser: the admin page's product form, and a View-only coach pressing an Install button. Integration tests still cannot run in the cloud session.

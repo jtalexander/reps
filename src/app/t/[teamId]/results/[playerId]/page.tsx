@@ -5,11 +5,12 @@ import { db } from "@/db";
 import { players } from "@/db/schema";
 import { QUIZ_TYPE_LABEL, type QuizType } from "@/domain/quiz";
 import { pct, playerPlayResults, resultsByType } from "@/server/results";
-import { requireCoach } from "@/server/teams";
+import { getAccess } from "@/shared/access/server";
 
 export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/results/[playerId]">) {
   const { teamId, playerId } = await params;
-  await requireCoach(teamId);
+  // players' results are a permission: a role without it can't open them
+  if (!(await getAccess(teamId)).can("results.view")) notFound();
   if (!/^[0-9a-f-]{36}$/i.test(playerId)) notFound();
   const [player] = await db.select().from(players).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
   if (!player) notFound();
