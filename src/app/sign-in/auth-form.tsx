@@ -10,7 +10,7 @@ import { PASSWORD_MIN, isEmailLogin } from "@/shared/accounts/rules";
  * their username. Only coaches make an account here; players make theirs
  * from the team's join code, trainers from an invite.
  */
-export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: string }) {
+export function AuthForm({ mode, next, who = "coach" }: { mode: "sign-in" | "sign-up"; next?: string; who?: "coach" | "trainer" }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: s
       </div>
       {error && <p className="rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad">{error}</p>}
       <button className="btn btn-primary" disabled={busy}>
-        {busy ? "One moment…" : mode === "sign-in" ? "Sign in" : "Create coach account"}
+        {busy ? "One moment…" : mode === "sign-in" ? "Sign in" : `Create ${who} account`}
       </button>
       {mode === "sign-in" ? (
         <div className="flex flex-col gap-2 text-center text-sm text-muted">

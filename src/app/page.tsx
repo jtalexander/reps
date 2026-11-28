@@ -32,7 +32,7 @@ export default async function Home() {
           <b className="text-ink">RepWon Breakdown</b> · opponents, scout cards, schedule and film
         </li>
         <li>
-          RepWon Prospect <span className="rounded bg-card-2 px-1.5 py-0.5 text-xs">Coming soon</span>
+          <b className="text-ink">RepWon Prospect</b> · player profiles, development plans and camps
         </li>
         <li>
           RepWon Youth <span className="rounded bg-card-2 px-1.5 py-0.5 text-xs">Coming soon</span>

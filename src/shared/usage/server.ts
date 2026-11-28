@@ -9,6 +9,7 @@ const MAX_STEP = 30;
 
 export const KIND_LABEL: Record<ActivityKind, string> = {
   home: "Study home",
+  prospect: "Development plan and workouts",
   lesson: "Lessons",
   study_set: "Study sets",
   practice: "Practice quizzes",

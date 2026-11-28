@@ -40,6 +40,7 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
   const types = typesForPositions([me.position]).filter((t) => asked.has(t));
   const otherPositions = me.player.positions.filter((p) => p !== me.position);
 
+  const prospectOn = await hasProduct(me.team.id, "prospect");
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
       <Usage kind="home" />
@@ -106,6 +107,12 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
       {scoutCards > 0 && (
         <Link href="/study/scout" className="btn btn-ghost min-h-11">
           Scout team cards ({scoutCards})
+        </Link>
+      )}
+
+      {prospectOn && (
+        <Link href="/study/prospect" className="btn btn-ghost min-h-11">
+          My development: plan, workouts and camps
         </Link>
       )}
 

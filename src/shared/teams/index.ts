@@ -5,8 +5,9 @@
  */
 import "server-only";
 
-export { requireCoach, teamsForUser } from "@/server/teams";
-export { requirePlayer } from "@/server/player-session";
+export { getSessionUser, requireCoach, requireUser, teamsForUser } from "@/server/teams";
+export type { SessionUser } from "@/server/teams";
+export { currentPlayer, requirePlayer } from "@/server/player-session";
 export { getBlocking } from "@/server/blocking";
 export { getNaming } from "@/teach/naming";
 export { nameDrawnPlay } from "@/teach/name-drawing";

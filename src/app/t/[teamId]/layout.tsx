@@ -8,8 +8,8 @@ export default async function TeamLayout({ children, params }: LayoutProps<"/t/[
     <ProductShell
       teamId={access.team.id}
       teamName={access.team.name}
-      products={{ install: access.products.install, breakdown: access.products.breakdown }}
-      print={{ install: access.can("playbook.print"), breakdown: access.can("scout.print") }}
+      products={{ install: access.products.install, breakdown: access.products.breakdown, prospect: access.products.prospect }}
+      print={{ install: access.can("playbook.print"), breakdown: access.can("scout.print"), prospect: true }}
     >
       {children}
     </ProductShell>

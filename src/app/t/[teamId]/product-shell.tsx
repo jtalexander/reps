@@ -1,14 +1,14 @@
 "use client";
 /**
- * The frame around every coach page. Install and Breakdown look like two
- * apps: each has its own name, color and menu, with a switch between them.
+ * The frame around every coach page. Install, Breakdown and Prospect look
+ * like separate apps: each has its own name and menu, with a switch between them.
  * Which one you are in comes from the page's address.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-export type ProductKey = "install" | "breakdown";
+export type ProductKey = "install" | "breakdown" | "prospect";
 
 const TABS: Record<ProductKey, ReadonlyArray<readonly [string, string]>> = {
   install: [
@@ -30,6 +30,11 @@ const TABS: Record<ProductKey, ReadonlyArray<readonly [string, string]>> = {
     ["/schedule", "Schedule"],
     ["/film", "Film"],
   ],
+  prospect: [
+    ["/prospect", "Players"],
+    ["/prospect/camps", "Camps"],
+    ["/prospect/settings", "Public page"],
+  ],
 };
 /** In both apps. */
 const SHARED = [
@@ -39,8 +44,9 @@ const SHARED = [
 
 const BREAKDOWN_PATHS = ["/breakdown", "/scout", "/schedule", "/film"];
 const SHARED_PATHS = SHARED.map(([href]) => href);
-const NAME: Record<ProductKey, string> = { install: "Install", breakdown: "Breakdown" };
-const HOME: Record<ProductKey, string> = { install: "", breakdown: "/breakdown" };
+const PROSPECT_PATHS = ["/prospect"];
+const NAME: Record<ProductKey, string> = { install: "Install", breakdown: "Breakdown", prospect: "Prospect" };
+const HOME: Record<ProductKey, string> = { install: "", breakdown: "/breakdown", prospect: "/prospect" };
 
 export interface ShellProps {
   teamId: string;
@@ -59,8 +65,9 @@ export function ProductShell({ teamId, teamName, products, print, children }: Sh
   const under = (hrefs: readonly string[]) => hrefs.some((h) => rest === h || rest.startsWith(`${h}/`));
   const shared = under(SHARED_PATHS);
   // a shared page (Roster, Settings) stays in the app you came from; the address can't say which, so it shows the first app the school has
-  const product: ProductKey = under(BREAKDOWN_PATHS) ? "breakdown" : shared && !products.install && products.breakdown ? "breakdown" : "install";
+  const product: ProductKey = under(PROSPECT_PATHS) ? "prospect" : under(BREAKDOWN_PATHS) ? "breakdown" : shared && !products.install && products.breakdown ? "breakdown" : "install";
   const locked = !products[product] && !shared && rest !== "/breakdown";
+  const owned = (["install", "breakdown", "prospect"] as const).filter((p) => products[p]).map((p) => NAME[p]);
   const tabs = [...TABS[product], ...SHARED];
 
   return (
@@ -73,16 +80,13 @@ export function ProductShell({ teamId, teamName, products, print, children }: Sh
           </Link>
           <div className="flex items-center gap-3">
             <nav aria-label="RepWon apps" className="flex overflow-hidden rounded border border-line font-label text-xs font-bold tracking-widest uppercase">
-              {(["install", "breakdown"] as const).map((p) => (
+              {(["install", "breakdown", "prospect"] as const).map((p) => (
                 <Link key={p} href={base + HOME[p]} aria-current={p === product ? "page" : undefined} className={`px-3 py-1.5 ${p === product ? "bg-brand text-brand-ink" : "text-muted hover:text-ink"}`}>
                   {NAME[p]}
                   {!products[p] && <span className="sr-only"> (not on your plan)</span>}
                   {!products[p] && <span aria-hidden> 🔒</span>}
                 </Link>
               ))}
-              <span className="flex items-center gap-1.5 px-3 py-1.5 text-muted/70" title="Coming soon">
-                Prospect <span className="rounded bg-card-2 px-1.5 py-0.5 text-[10px] tracking-wider normal-case">Coming soon</span>
-              </span>
             </nav>
             <Link href="/coach" className="shrink-0 font-label text-xs font-bold tracking-widest text-muted uppercase hover:text-brand">
               Teams
@@ -92,7 +96,9 @@ export function ProductShell({ teamId, teamName, products, print, children }: Sh
         <nav aria-label={`${NAME[product]} pages`} className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 font-label text-xs font-bold tracking-widest uppercase">
           {tabs.map(([href, label]) => {
             const full = base + href;
-            const active = href === "" ? path === base : path === full || path.startsWith(`${full}/`);
+            // an app's first tab is its home: it stays lit only on pages that aren't another tab's
+            const deeper = tabs.some(([other]) => other !== href && other.startsWith(`${href}/`) && (path === base + other || path.startsWith(`${base}${other}/`)));
+            const active = href === "" ? path === base : (path === full || path.startsWith(`${full}/`)) && !deeper;
             return (
               <Link key={href} href={full} className={`shrink-0 border-b-2 px-3 py-2.5 ${active ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}>
                 {label}
@@ -105,7 +111,9 @@ export function ProductShell({ teamId, teamName, products, print, children }: Sh
         {locked ? (
           <div className="card flex flex-col gap-2 p-6">
             <h1 className="text-3xl">RepWon {NAME[product]} isn&rsquo;t on your school&rsquo;s plan</h1>
-            <p className="max-w-prose text-sm text-muted">Your school has RepWon {NAME[product === "install" ? "breakdown" : "install"]}. To add {NAME[product]}, contact RepWon.</p>
+            <p className="max-w-prose text-sm text-muted">
+              {owned.length ? `Your school has RepWon ${owned.join(" and ")}. ` : ""}To add {NAME[product]}, contact RepWon.
+            </p>
           </div>
         ) : (
           children

@@ -6,7 +6,7 @@ import { setTeamProductAction } from "../actions";
 
 export const metadata = { title: "Subscriptions" };
 
-const PRODUCTS = ["install", "breakdown"] as const;
+const PRODUCTS = ["install", "breakdown", "prospect"] as const;
 const SOON = 30;
 const day = (d: string | Date | null) => (d ? new Date(typeof d === "string" ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
 const FILTERS = [
@@ -66,16 +66,17 @@ export default async function Subscriptions({ searchParams }: PageProps<"/admin/
         </Link>
         <h1 className="text-4xl">Subscriptions</h1>
         <p className="max-w-prose text-sm text-muted">
-          Install and Breakdown are sold together or one at a time. A team with nothing recorded has Install and not Breakdown. Past its end date a product turns itself off. Every change here is written to that team&rsquo;s log.
+          Install, Breakdown and Prospect are sold together or one at a time. A team with nothing recorded has Install and nothing else. Past its end date a product turns itself off. Every change here is written to that team&rsquo;s log.
         </p>
       </div>
 
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-6">
         {(
           [
             ["Teams", String(teams.length)],
             ["Install on", String(count((p) => p.product === "install" && p.on))],
             ["Breakdown on", String(count((p) => p.product === "breakdown" && p.on))],
+            ["Prospect on", String(count((p) => p.product === "prospect" && p.on))],
             ["On trial", String(count((p) => p.trial))],
             [`Ending in ${SOON} days`, String(count((p) => p.ending))],
           ] as const
