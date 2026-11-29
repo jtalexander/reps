@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { players, plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
-import { newCoachInvite, removeCoach, stopCoachInvite } from "@/server/coaches";
+import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
 import { deleteAllPlayers, deletePlayer } from "@/server/player-data";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
@@ -399,9 +399,18 @@ async function requireOwner(teamId: string) {
   return c;
 }
 
-export async function newCoachInviteAction(teamId: string): Promise<void> {
-  await requirePermission(teamId, "team.manage", "team.coach_invite_created");
-  await newCoachInvite(teamId);
+export async function newCoachInviteAction(teamId: string, fd: FormData): Promise<void> {
+  const role = asInviteRole(fd.get("role"));
+  await requirePermission(teamId, "team.manage", "team.coach_invite_created", { role });
+  await newCoachInvite(teamId, db, role);
+  revalidatePath(`/t/${teamId}/settings`);
+}
+
+/** A coach's title on the staff. A label only; roles decide what they can do. */
+export async function setCoachTitleAction(teamId: string, userId: string, fd: FormData): Promise<void> {
+  const title = String(fd.get("title") ?? "").trim().slice(0, 40);
+  await requirePermission(teamId, "team.manage", "team.coach_title_set", { coachId: userId, title });
+  if (/^[0-9a-f-]{36}$/i.test(userId)) await setCoachTitle(teamId, userId, title);
   revalidatePath(`/t/${teamId}/settings`);
 }
 

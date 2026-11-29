@@ -477,6 +477,14 @@ export function PlayBuilder(props: {
     setFMsg(`Saved ${r.formation.name}. Picking it lines everyone up just like this.`);
   };
 
+  // Save was tapped with no name yet: say so where the coach is looking, and take them to the name box
+  const [nameAsked, setNameAsked] = useState(false);
+  const needName = () => {
+    setNameAsked(true);
+    const box = document.getElementById("play-name");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -617,7 +625,7 @@ export function PlayBuilder(props: {
         )}
         <label className="flex flex-col gap-1 text-xs">
           {fm ? "The formation's name" : <>The play&apos;s name {built && !ownName ? "(built from the parts above; type to change it)" : ""}</>}
-          <input className="input text-base font-semibold" value={ownName || built} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. SPREAD RIGHT ZIP, VEER RIGHT" />
+          <input id="play-name" className={`input text-base font-semibold ${nameAsked && !name ? "border-warn" : ""}`} value={ownName || built} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. SPREAD RIGHT ZIP, VEER RIGHT" />
         </label>
       </section>
 
@@ -923,10 +931,10 @@ export function PlayBuilder(props: {
             </>
           ) : (
             <>
-              <button className="btn btn-primary" disabled={busy || !name} onClick={save}>
+              <button className="btn btn-primary" disabled={busy} onClick={name ? save : needName}>
                 {busy ? "Saving…" : props.playId ? "Save changes" : "Save play"}
               </button>
-              <span className="text-sm text-muted">{msg ?? (name ? name : "Give the play a name first.")}</span>
+              <span className={`text-sm ${nameAsked && !name && !msg ? "font-semibold text-warn" : "text-muted"}`}>{msg ?? (name ? name : nameAsked ? "This play needs a name before it can be saved. Type one in the name box." : "Give the play a name first.")}</span>
             </>
           )}
         </div>

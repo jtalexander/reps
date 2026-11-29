@@ -134,6 +134,8 @@ export const teams = pgTable("teams", {
   installName: text(),
   /** secret in the link that adds an assistant coach to the team (null = no link yet) */
   coachInviteCode: text().unique(),
+  /** the role a coach gets when they join through the invite link (never the head coach's) */
+  coachInviteRole: text().$type<"admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
   /** monthly AI cap in dollars, set by the Reps admin; AI stops when reached (null = the default cap) */
   aiBudgetUsd: integer(),
   /** whether Reps may run AI for this team: new teams wait for the Reps admin */
@@ -175,6 +177,8 @@ export const teamCoaches = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** owner = head coach; see src/shared/access/permissions.ts for what each role may do */
     role: text().$type<"owner" | "admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
+    /** what this coach does on the staff, in the team's words: "Offensive Coordinator", "RB Coach" (a label, not a permission) */
+    title: text().notNull().default(""),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] })],

@@ -61,9 +61,14 @@ export default async function Subscriptions({ searchParams }: PageProps<"/admin/
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <div>
-        <Link href="/admin" className="text-sm text-muted underline">
-          Admin
-        </Link>
+        <p className="flex gap-4 text-sm text-muted">
+          <Link href="/admin" className="underline">
+            Admin
+          </Link>
+          <Link href="/coach" className="underline">
+            Your teams
+          </Link>
+        </p>
         <h1 className="text-4xl">Subscriptions</h1>
         <p className="max-w-prose text-sm text-muted">
           Install, Breakdown and Prospect are sold together or one at a time. A team with nothing recorded has Install and nothing else. Past its end date a product turns itself off. Every change here is written to that team&rsquo;s log.
@@ -117,7 +122,11 @@ export default async function Subscriptions({ searchParams }: PageProps<"/admin/
         {shown.map(({ team: t, products }) => (
           <li key={t.id} className="card flex flex-col gap-3 p-4">
             <div>
-              <p className="font-semibold">{t.name}</p>
+              <p className="font-semibold">
+                <Link href={`/t/${t.id}`} className="underline" title="Open this team">
+                  {t.name}
+                </Link>
+              </p>
               <p className="text-sm text-muted">
                 {t.ownerName ?? "No head coach"} {t.ownerEmail && <span>· {t.ownerEmail}</span>} · {t.coaches} coach{t.coaches === 1 ? "" : "es"} · {t.players} player{t.players === 1 ? "" : "s"}
               </p>

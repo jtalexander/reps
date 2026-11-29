@@ -42,6 +42,7 @@ const LABEL: Record<string, string> = {
   "team.coach_invite_created": "Made a new coach invite link",
   "team.coach_invite_stopped": "Turned off the coach invite link",
   "team.coach_removed": "Removed a coach",
+  "team.coach_title_set": "Set a coach's title",
   "team.join_code_reset": "Reset the player join code",
   "team.settings_saved": "Saved team settings",
   "roster.players_added": "Added players",

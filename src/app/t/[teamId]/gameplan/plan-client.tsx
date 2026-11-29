@@ -48,6 +48,8 @@ type Plan = { id: string; opponent: string; gameDate: string | null; theyShow: s
 
 export function PlanEditor(props: {
   teamId: string;
+  /** whether this coach's role may print: the Print link is greyed out when it may not */
+  canPrint: boolean;
   plan: Plan;
   installName: string;
   labels: Record<string, string>;
@@ -271,9 +273,15 @@ export function PlanEditor(props: {
           >
             {sure === "send" ? `Yes, make it this week's install` : plan.sentAt ? "Send it again" : "Send to players"}
           </button>
-          <Link href={`/t/${teamId}/plays/print?plan=${plan.id}`} className="text-sm font-semibold underline">
-            Print it
-          </Link>
+          {props.canPrint ? (
+            <Link href={`/t/${teamId}/plays/print?plan=${plan.id}`} className="text-sm font-semibold underline">
+              Print it
+            </Link>
+          ) : (
+            <span className="cursor-not-allowed text-sm text-muted/60" title="Printing is turned off for your role. Ask your head coach." aria-disabled="true">
+              Print it
+            </span>
+          )}
           <Link href={`/t/${teamId}/plays/wristband?plan=${plan.id}`} className="text-sm font-semibold underline">
             Wristband
           </Link>

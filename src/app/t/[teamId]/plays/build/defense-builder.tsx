@@ -169,6 +169,14 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Save was tapped with no name yet: say so where the coach is looking, and take them to the name box
+  const [nameAsked, setNameAsked] = useState(false);
+  const needName = () => {
+    setNameAsked(true);
+    const box = document.getElementById("play-name");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -240,7 +248,7 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
         )}
         <label className="flex flex-col gap-1 text-xs">
           The call&apos;s name {!ownName && name ? "(built from the parts above; type to change it)" : ""}
-          <input className="input text-base font-semibold" value={ownName || name} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. 4-3 OVER, COVER 3" />
+          <input id="play-name" className={`input text-base font-semibold ${nameAsked && !name ? "border-warn" : ""}`} value={ownName || name} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. 4-3 OVER, COVER 3" />
         </label>
       </section>
 
@@ -369,10 +377,10 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <button className="btn btn-primary" disabled={busy || !name} onClick={save}>
+          <button className="btn btn-primary" disabled={busy} onClick={name ? save : needName}>
             {busy ? "Saving…" : props.playId ? "Save changes" : "Save call"}
           </button>
-          <span className="text-sm text-muted">{msg ?? (name ? name : "Pick a front first.")}</span>
+          <span className={`text-sm ${nameAsked && !name && !msg ? "font-semibold text-warn" : "text-muted"}`}>{msg ?? (name ? name : nameAsked ? "This call needs a name before it can be saved. Pick a front or type a name." : "Pick a front first.")}</span>
         </div>
       </div>
     </div>

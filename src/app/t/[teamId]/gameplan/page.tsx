@@ -4,6 +4,7 @@ import { getPlan, installNameFor, listPlans, planPlays, planSuggestions } from "
 import { conceptsForTeam } from "@/server/plays";
 import { playbookPlays } from "@/server/playbook";
 import { requireCoach } from "@/server/teams";
+import { getAccess } from "@/shared/access/server";
 import { NewPlan, PlanEditor } from "./plan-client";
 import { QuickLook } from "./quick-look";
 
@@ -17,6 +18,7 @@ export default async function GamePlans({ params, searchParams }: PageProps<"/t/
   const { teamId } = await params;
   const sp = await searchParams;
   await requireCoach(teamId);
+  const canPrint = (await getAccess(teamId)).can("playbook.print");
   const planId = typeof sp.plan === "string" ? sp.plan : null;
   const plan = planId ? await getPlan(teamId, planId) : null;
 
@@ -30,6 +32,7 @@ export default async function GamePlans({ params, searchParams }: PageProps<"/t/
         </Link>
         <PlanEditor
           teamId={teamId}
+          canPrint={canPrint}
           plan={{ id: plan.id, opponent: plan.opponent, gameDate: plan.gameDate, theyShow: plan.theyShow, theyRun: plan.theyRun, notes: plan.notes, playIds: plan.playIds, sentAt: plan.sentAt?.toISOString() ?? null }}
           installName={installNameFor(plan)}
           labels={labels}

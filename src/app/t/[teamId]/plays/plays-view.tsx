@@ -1,3 +1,4 @@
+import { getAccess } from "@/shared/access/server";
 import Link from "next/link";
 import { FACET_LABEL, FACETS, facetOptions, filterFrom, filterQuery, filterSummary, fits, toggle, type Facet } from "@/domain/facets";
 import { playbookPlays, playbookViews } from "@/server/playbook";
@@ -15,7 +16,8 @@ const MAIN: Facet[] = ["formation", "personnel", "motion", "concept", "pressure"
  * view, and add what it finds to this week's install.
  */
 export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Record<string, string | string[] | undefined>; header: React.ReactNode }) {
-  const [rows, views] = await Promise.all([playbookPlays(teamId), playbookViews(teamId)]);
+  const [rows, views, access] = await Promise.all([playbookPlays(teamId), playbookViews(teamId), getAccess(teamId)]);
+  const canPrint = access.can("playbook.print");
   const filter = filterFrom(sp);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const n = Math.min(Math.max(Number(sp.n) || PAGE, PAGE), 600);
@@ -106,11 +108,16 @@ export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Re
           </Link>
         )}
         {any && !activeView && <SaveView teamId={teamId} query={query} />}
-        {found.length > 0 && (
-          <Link href={`/t/${teamId}/plays/print${query ? `?${query}` : ""}`} className="font-semibold underline">
-            Print {any ? "these" : "the playbook"}
-          </Link>
-        )}
+        {found.length > 0 &&
+          (canPrint ? (
+            <Link href={`/t/${teamId}/plays/print${query ? `?${query}` : ""}`} className="font-semibold underline">
+              Print {any ? "these" : "the playbook"}
+            </Link>
+          ) : (
+            <span className="cursor-not-allowed text-muted/60" title="Printing is turned off for your role. Ask your head coach." aria-disabled="true">
+              Print {any ? "these" : "the playbook"}
+            </span>
+          ))}
         {found.length > 0 && (
           <Link href={`/t/${teamId}/plays/wristband${query ? `?${query}` : ""}`} className="font-semibold underline">
             Wristband
