@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { emailConfigured } from "@/lib/email";
-import { coachInbox, emailPref, GROUP_LABEL, GROUPS, messagingOn, staffGroups, TO_LABEL } from "@/server/messages";
+import { coachInbox, COORDINATOR_PICKS, emailPref, GROUP_LABEL, GROUPS, messagingOn, PICK_LABEL, staffGroups, TO_LABEL } from "@/server/messages";
 import { ROLE_LABEL, asRole } from "@/shared/access/permissions";
 import { getAccess } from "@/shared/access/server";
 import { EmailMe, MessagingSwitch, MyGroups } from "./client";
@@ -99,13 +99,15 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
       )}
 
       <section className="card flex flex-col gap-3 p-4 text-sm">
-        <h2 className="text-2xl">Positions you coach</h2>
-        <p className="text-muted">A question to &ldquo;my position coach&rdquo; lands in the list of the coach who has that player&rsquo;s group. Tick yours.</p>
-        <MyGroups teamId={teamId} groups={GROUPS.map((g) => ({ key: g, label: GROUP_LABEL[g] ?? g }))} mine={myGroups} />
+        <h2 className="text-2xl">What you coach</h2>
+        <p className="text-muted">
+          A question to &ldquo;my position coach&rdquo; lands in the list of the coach who has that player&rsquo;s group. A question to &ldquo;a coordinator&rdquo; goes to the coordinator for that player&rsquo;s side of the ball. Tick yours.
+        </p>
+        <MyGroups teamId={teamId} groups={[...COORDINATOR_PICKS, ...GROUPS].map((g) => ({ key: g, label: PICK_LABEL[g] ?? g }))} mine={myGroups} />
         <ul className="flex flex-col gap-1 text-muted">
           {staff.map((s) => (
             <li key={s.userId}>
-              <b className="text-ink">{s.name}</b> ({ROLE_LABEL[asRole(s.role)]}): {s.groups.length ? s.groups.map((g) => GROUP_LABEL[g] ?? g).join(", ") : "no groups picked"}
+              <b className="text-ink">{s.name}</b> ({ROLE_LABEL[asRole(s.role)]}): {s.groups.length ? s.groups.map((g) => PICK_LABEL[g] ?? g).join(", ") : "nothing picked"}
             </li>
           ))}
         </ul>

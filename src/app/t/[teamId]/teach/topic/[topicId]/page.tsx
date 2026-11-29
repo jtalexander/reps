@@ -4,6 +4,8 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { gaps, lessons, questions, topics } from "@/db/teach-schema";
 import { requireCoach } from "@/server/teams";
+import { getAccess } from "@/shared/access/server";
+import { AttachedMedia } from "../../../media/attached";
 import { pageRefs } from "@/teach/page-images";
 import { inPile, topicOverview } from "@/teach/service";
 import { InstallToggle } from "../../install-button";
@@ -158,6 +160,7 @@ export default async function TopicPage({ params, searchParams }: PageProps<"/t/
           See what&apos;s live for {topic.name}
         </Link>
       </section>
+      <AttachedMedia teamId={teamId} target={{ kind: "topic", id: topicId, name: topic.name }} canEdit={(await getAccess(teamId)).can("playbook.edit")} />
     </div>
   );
 }

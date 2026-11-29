@@ -22,7 +22,10 @@ export const playerActivity = pgTable(
     kind: text().$type<ActivityKind>().notNull(),
     /** what was open: a study set, a topic, a quiz, a film (empty when the page is not about one thing) */
     ref: text().notNull().default(""),
+    /** time the player was doing something: touching, typing, scrolling or watching a video */
     seconds: integer().notNull().default(0),
+    /** time the page stayed open after two minutes with no sign of the player (not counted in `seconds`) */
+    idleSeconds: integer().notNull().default(0),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

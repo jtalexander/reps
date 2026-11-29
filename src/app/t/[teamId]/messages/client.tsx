@@ -76,7 +76,7 @@ export function MyGroups({ teamId, groups, mine }: { teamId: string; groups: Arr
   };
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Positions you coach">
+      <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="What you coach">
         {groups.map((g) => (
           <label key={g.key} className="flex items-center gap-2">
             <input type="checkbox" checked={picked.includes(g.key)} disabled={busy} onChange={() => toggle(g.key)} />

@@ -9,6 +9,7 @@
 import "server-only";
 import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
+import { plays } from "@/db/schema";
 import { teachMedia, topics } from "@/db/teach-schema";
 import { MAX_TEACH_IMAGE_BYTES, MAX_TEACH_VIDEO_BYTES, UPLOAD_CHUNK_BYTES } from "@/domain/limits";
 import { media } from "@/media/store";
@@ -53,6 +54,8 @@ export interface NewMedia {
   caption: string;
   purpose: "concept" | "signal";
   topicId: string | null;
+  /** the play this belongs to, when it was added from a play */
+  playId?: string | null;
   contentType: string;
   bytes: number;
 }
@@ -68,7 +71,14 @@ export async function startTeachMedia(teamId: string, input: NewMedia, userId: s
   if (!title) throw new Error("Give it a name.");
   if (input.purpose !== "concept" && input.purpose !== "signal") throw new Error("Say whether it teaches a concept or a signal.");
   let topicId: string | null = null;
-  if (input.purpose === "concept") {
+  let playId: string | null = null;
+  if (input.playId) {
+    // added from a play: it must be one of this team's plays
+    const [play] = UUID.test(input.playId) ? await database.select({ id: plays.id }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.id, input.playId))) : [];
+    if (!play) throw new Error("Play not found.");
+    playId = play.id;
+  }
+  if (input.purpose === "concept" && !playId) {
     if (!input.topicId || !UUID.test(input.topicId)) throw new Error("Pick the topic it teaches.");
     const [topic] = await database.select({ id: topics.id }).from(topics).where(and(eq(topics.teamId, teamId), eq(topics.id, input.topicId)));
     if (!topic) throw new Error("Topic not found.");
@@ -83,7 +93,7 @@ export async function startTeachMedia(teamId: string, input: NewMedia, userId: s
   const [last] = await database.select({ n: sql<number>`coalesce(max(${teachMedia.sort}), 0)::int` }).from(teachMedia).where(eq(teachMedia.teamId, teamId));
   const [row] = await database
     .insert(teachMedia)
-    .values({ teamId, kind, purpose: input.purpose, title, caption: input.caption.trim().slice(0, 200), topicId, contentType: input.contentType, bytes: input.bytes, sort: (last?.n ?? 0) + 1, createdBy: userId })
+    .values({ teamId, kind, purpose: input.purpose, title, caption: input.caption.trim().slice(0, 200), topicId, playId, contentType: input.contentType, bytes: input.bytes, sort: (last?.n ?? 0) + 1, createdBy: userId })
     .returning({ id: teachMedia.id });
   return { id: row!.id, parts: Math.ceil(input.bytes / UPLOAD_CHUNK_BYTES) };
 }
@@ -132,14 +142,16 @@ export async function deleteTeachMedia(teamId: string, id: string, database: Db 
 }
 
 /** Everything ready to show, oldest first. `topicId` narrows to one topic's pictures and videos. */
-export async function listTeachMedia(teamId: string, filter: { purpose?: "concept" | "signal"; topicId?: string } = {}, database: Db = db) {
+export async function listTeachMedia(teamId: string, filter: { purpose?: "concept" | "signal"; topicId?: string; playId?: string } = {}, database: Db = db) {
   const where = [eq(teachMedia.teamId, teamId), eq(teachMedia.status, "ready")];
   if (filter.purpose) where.push(eq(teachMedia.purpose, filter.purpose));
   if (filter.topicId) where.push(eq(teachMedia.topicId, filter.topicId));
+  if (filter.playId) where.push(eq(teachMedia.playId, filter.playId));
   return database
-    .select({ item: teachMedia, topic: topics.name })
+    .select({ item: teachMedia, topic: topics.name, play: plays.name })
     .from(teachMedia)
     .leftJoin(topics, eq(topics.id, teachMedia.topicId))
+    .leftJoin(plays, and(eq(plays.id, teachMedia.playId), eq(plays.teamId, teamId)))
     .where(and(...where))
     .orderBy(asc(teachMedia.sort));
 }

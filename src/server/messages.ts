@@ -43,6 +43,16 @@ export const GROUP_LABEL: Record<string, string> = {
   DB: "Defensive backs",
   SP: "Specialists",
 };
+/**
+ * A coordinator's side of the ball, picked the same way as position groups.
+ * These are not threads: they decide which coordinator a player's question
+ * to "a coordinator" goes to first.
+ */
+export const COORDINATOR_PICKS = ["OC", "DC"] as const;
+export const COORDINATOR_LABEL: Record<string, string> = { OC: "Offensive Coordinator", DC: "Defensive Coordinator" };
+const SIDE_OF_GROUP: Record<string, "OC" | "DC"> = { QB: "OC", RB: "OC", WR: "OC", TE: "OC", OL: "OC", DL: "DC", LB: "DC", DB: "DC" };
+/** Every label a coach can tick. */
+export const PICK_LABEL: Record<string, string> = { ...GROUP_LABEL, ...COORDINATOR_LABEL };
 export const TO_LABEL: Record<ToRole, string> = { position_coach: "Position coach", coordinator: "Coordinator", head_coach: "Head coach" };
 
 /** The position groups a player's positions fall in. */
@@ -79,7 +89,7 @@ export async function coachGroups(teamId: string, database: Db = db): Promise<Re
 }
 
 export async function setCoachGroups(teamId: string, userId: string, groups: string[], database: Db = db) {
-  const keep = [...new Set(groups.filter((g) => GROUPS.includes(g)))];
+  const keep = [...new Set(groups.filter((g) => GROUPS.includes(g) || (COORDINATOR_PICKS as readonly string[]).includes(g)))];
   await database.transaction(async (tx) => {
     await tx.delete(coachPositions).where(and(eq(coachPositions.teamId, teamId), eq(coachPositions.userId, userId)));
     if (keep.length) await tx.insert(coachPositions).values(keep.map((positionGroup) => ({ teamId, userId, positionGroup })));
@@ -229,11 +239,27 @@ export interface CoachRef {
   role: string;
 }
 
+/**
+ * Whether a question to "a coordinator" is this coach's. A coach who ticked
+ * Offensive or Defensive Coordinator gets the questions from that side of the
+ * ball (and from players with no side, such as specialists). A coach with the
+ * Coordinator role who ticked neither gets them all, as before.
+ */
+export function coordinatorFor(positionGroup: string, coach: { role: string }, myGroups: string[], coveredGroups: Set<string>): boolean {
+  const side = SIDE_OF_GROUP[positionGroup];
+  const picks = myGroups.filter((g) => (COORDINATOR_PICKS as readonly string[]).includes(g));
+  if (picks.length) return !side || picks.includes(side);
+  if (coach.role === "coordinator") return true;
+  // nobody coordinates this side and nobody has the Coordinator role: the head coach answers
+  const anyone = side ? coveredGroups.has(side) : COORDINATOR_PICKS.some((p) => coveredGroups.has(p));
+  return !anyone && !coveredGroups.has("__coordinator_role") && coach.role === "owner";
+}
+
 /** Whether a question was sent to this coach. Everyone on staff can read it either way. */
 function forCoach(thread: Thread, coach: CoachRef, myGroups: string[], coveredGroups: Set<string>): boolean {
   if (thread.kind !== "question") return myGroups.includes(thread.positionGroup);
   if (thread.toRole === "head_coach") return coach.role === "owner";
-  if (thread.toRole === "coordinator") return coach.role === "coordinator";
+  if (thread.toRole === "coordinator") return coordinatorFor(thread.positionGroup, coach, myGroups, coveredGroups);
   // to the position coach: the coach of that group, or the head coach when nobody has that group
   return myGroups.includes(thread.positionGroup) || (!coveredGroups.has(thread.positionGroup) && coach.role === "owner");
 }
@@ -244,6 +270,13 @@ export async function coachInbox(teamId: string, coach: CoachRef, database: Db =
   const groups = await coachGroups(teamId, database);
   const mine = groups[coach.id] ?? [];
   const covered = new Set(Object.values(groups).flat());
+  // so a coordinator question falls to the head coach only when no coach has the Coordinator role either
+  const [hasRole] = await database
+    .select({ userId: teamCoaches.userId })
+    .from(teamCoaches)
+    .where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.role, "coordinator")))
+    .limit(1);
+  if (hasRole) covered.add("__coordinator_role");
   const rows = await database
     .select({ thread: messageThreads, player: players.name })
     .from(messageThreads)
@@ -319,7 +352,10 @@ export async function whoAnswers(teamId: string, player: PlayerRef, database: Db
   const names = (rows: typeof staff) => rows.map((c) => c.name).join(", ");
   const head = staff.filter((c) => c.role === "owner");
   const position = staff.filter((c) => c.groups.some((g) => mine.includes(g)));
-  return { position_coach: names(position.length ? position : head), coordinator: names(staff.filter((c) => c.role === "coordinator")), head_coach: names(head) };
+  const covered = new Set(staff.flatMap((c) => c.groups));
+  if (staff.some((c) => c.role === "coordinator")) covered.add("__coordinator_role");
+  const coordinators = staff.filter((c) => coordinatorFor(mine[0] ?? "", c, c.groups, covered));
+  return { position_coach: names(position.length ? position : head), coordinator: names(coordinators), head_coach: names(head) };
 }
 
 // ---------- email to coaches ----------

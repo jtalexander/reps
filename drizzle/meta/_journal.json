@@ -253,6 +253,13 @@
       "when": 1795960016641,
       "tag": "0035_coach_titles_invite_role",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795960818330,
+      "tag": "0036_idle_time_play_media",
+      "breakpoints": true
     }
   ]
 }

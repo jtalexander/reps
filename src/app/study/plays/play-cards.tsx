@@ -1,11 +1,21 @@
 "use client";
 import { useState } from "react";
 import { PlaySvg } from "@/components/play-svg";
+import { TeachMediaView } from "@/components/teach-media-view";
 import { COVERAGES, type PlayData } from "@/domain/play";
 import { assignmentText, formationLabel, playerMatches } from "@/domain/quiz";
 import { reactionLabel, term, type Terms } from "@/domain/terms";
 
-export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<{ id: string; data: PlayData }>; position: string; terms: Terms; start?: number }) {
+/** A play's signal, or a picture or clip of how it's run, added by a coach on the play. */
+export interface PlayMedia {
+  id: string;
+  kind: "image" | "video";
+  title: string;
+  purpose: "signal" | "concept";
+  caption: string;
+}
+
+export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<{ id: string; data: PlayData; media?: PlayMedia[] }>; position: string; terms: Terms; start?: number }) {
   const [i, setI] = useState(start);
   const [flip, setFlip] = useState(false);
   const [hideMine, setHideMine] = useState(true);
@@ -119,6 +129,16 @@ export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<
           </ul>
         </div>
       )}
+      {(p.media ?? []).map((m) => (
+        <div key={m.id} className="card flex flex-col gap-2 p-3">
+          <div className="label">{m.purpose === "signal" ? "The signal" : "How it's run"}</div>
+          <TeachMediaView id={m.id} kind={m.kind} title={m.title} />
+          <p className="text-sm">
+            <b>{m.title}</b>
+            {m.caption && m.purpose !== "signal" ? <span className="text-muted"> · {m.caption}</span> : null}
+          </p>
+        </div>
+      ))}
     </div>
   );
 }

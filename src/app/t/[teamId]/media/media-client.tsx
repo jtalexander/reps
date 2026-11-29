@@ -25,13 +25,20 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
-/** Upload a picture or short video and say what it teaches. */
-export function MediaUpload({ teamId, topics }: { teamId: string; topics: Array<{ id: string; name: string }> }) {
+/** Where an upload belongs when it is added from a play or a topic instead of the Media page. */
+export type MediaTarget = { kind: "play"; id: string; name: string } | { kind: "topic"; id: string; name: string };
+
+/**
+ * Upload a picture or short video and say what it teaches. On a play or a
+ * topic, pass `target`: the upload belongs to it and nothing has to be picked.
+ */
+export function MediaUpload({ teamId, topics, target }: { teamId: string; topics: Array<{ id: string; name: string }>; target?: MediaTarget }) {
   const router = useRouter();
-  const [purpose, setPurpose] = useState<"signal" | "concept">("signal");
-  const [topicId, setTopicId] = useState(topics[0]?.id ?? "");
+  const [purpose, setPurpose] = useState<"signal" | "concept">(target?.kind === "topic" ? "concept" : "signal");
+  const [topicId, setTopicId] = useState(target?.kind === "topic" ? target.id : (topics[0]?.id ?? ""));
   const [title, setTitle] = useState("");
-  const [caption, setCaption] = useState("");
+  // a play's signal means the play, unless the coach says otherwise
+  const [caption, setCaption] = useState(target?.kind === "play" ? target.name : "");
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -43,7 +50,7 @@ export function MediaUpload({ teamId, topics }: { teamId: string; topics: Array<
     if (isVideo && file.size > MAX_TEACH_VIDEO_BYTES) return setMsg({ text: `That video is ${mb(file.size)}. The limit is ${mb(MAX_TEACH_VIDEO_BYTES)}; trim it to a short clip.`, ok: false });
     const body = isVideo ? file : await shrink(file);
     setProgress({ done: 0, total: body.size });
-    const start = await safeCall(() => startTeachMediaAction(teamId, { title, caption, purpose, topicId: purpose === "concept" ? topicId : null, contentType: body.type || file.type, bytes: body.size }), "Starting the upload");
+    const start = await safeCall(() => startTeachMediaAction(teamId, { title, caption, purpose, topicId: purpose === "concept" && target?.kind !== "play" ? topicId : null, playId: target?.kind === "play" ? target.id : null, contentType: body.type || file.type, bytes: body.size }), "Starting the upload");
     if (!start.ok) {
       setProgress(null);
       return setMsg({ text: start.error, ok: false });
@@ -66,7 +73,7 @@ export function MediaUpload({ teamId, topics }: { teamId: string; topics: Array<
     if (!done.ok) return setMsg({ text: done.error, ok: false });
     setMsg({ text: `Added "${title}".`, ok: true });
     setTitle("");
-    setCaption("");
+    setCaption(target?.kind === "play" ? target.name : "");
     setFile(null);
     router.refresh();
   };
@@ -75,16 +82,26 @@ export function MediaUpload({ teamId, topics }: { teamId: string; topics: Array<
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-muted">It teaches</span>
-          <select className="input" value={purpose} onChange={(e) => setPurpose(e.target.value as "signal" | "concept")}>
-            <option value="signal">A signal for a play call</option>
-            <option value="concept" disabled={topics.length === 0}>
-              A concept (goes with a topic){topics.length === 0 ? ": no topics yet" : ""}
-            </option>
-          </select>
-        </label>
-        {purpose === "concept" ? (
+        {target?.kind === "topic" ? (
+          <p className="self-end text-muted">
+            Goes at the top of the lesson for <b className="text-ink">{target.name}</b>.
+          </p>
+        ) : (
+          <label className="flex flex-col gap-1">
+            <span className="text-muted">It is</span>
+            <select className="input" value={purpose} onChange={(e) => setPurpose(e.target.value as "signal" | "concept")}>
+              <option value="signal">{target ? "The signal for this play" : "A signal for a play call"}</option>
+              {target ? (
+                <option value="concept">A picture or video of how to run it</option>
+              ) : (
+                <option value="concept" disabled={topics.length === 0}>
+                  A concept (goes with a topic){topics.length === 0 ? ": no topics yet" : ""}
+                </option>
+              )}
+            </select>
+          </label>
+        )}
+        {target && purpose === "concept" ? null : purpose === "concept" ? (
           <label className="flex flex-col gap-1">
             <span className="text-muted">Topic</span>
             <select className="input" value={topicId} onChange={(e) => setTopicId(e.target.value)}>
@@ -105,7 +122,7 @@ export function MediaUpload({ teamId, topics }: { teamId: string; topics: Array<
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           <span className="text-muted">Name</span>
-          <input className="input" value={title} placeholder={purpose === "signal" ? "Trips signal" : "Smash against Cover 2"} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input" value={title} placeholder={purpose === "signal" ? "Trips signal" : target?.kind === "play" ? "How we run it" : "Smash against Cover 2"} onChange={(e) => setTitle(e.target.value)} />
         </label>
         {purpose === "concept" && (
           <label className="flex flex-col gap-1">
