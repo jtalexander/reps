@@ -6,8 +6,13 @@ import { candidates, QUIZ_TYPE_LABEL, typesForPositions } from "@/domain/quiz";
 import { requirePlayer } from "@/server/player-session";
 import { contextFor, quizPlays } from "@/server/quiz";
 import { installPlayIds } from "@/teach/install";
+import { scoutInstall } from "@/breakdown/scout/service";
+import { hasProduct } from "@/shared/access/server";
+import { messagingOn, playerUnread } from "@/server/messages";
+import { listTeachMedia } from "@/server/teach-media";
 import { leaveAction, startQuizAction, switchPositionAction } from "./actions";
 import { TeachSection } from "./teach-section";
+import { Usage } from "./usage";
 
 export const metadata = { title: "Study" };
 
@@ -17,6 +22,11 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
   const plays = await quizPlays(me.team.id);
   const thisWeek = await installPlayIds(me.team.id);
   const weekPlays = plays.filter((p) => thisWeek.has(p.id));
+  // the opponent's plays the scout team runs this week (cards only, never quizzed)
+  const messagesOn = await messagingOn(me.team.id);
+  const newMessages = messagesOn ? await playerUnread(me.team.id, me.player) : 0;
+  const signals = (await listTeachMedia(me.team.id, { purpose: "signal" })).length;
+  const scoutCards = (await hasProduct(me.team.id, "breakdown")) ? (await scoutInstall(me.team.id)).length : 0;
   const [due] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(srsItems)
@@ -32,6 +42,7 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
+      <Usage kind="home" />
       <header className="flex items-start justify-between">
         <div>
           <div className="eyebrow">{me.team.name}</div>
@@ -78,6 +89,24 @@ export default async function StudyHome({ searchParams }: PageProps<"/study">) {
             <p className="text-sm text-muted">Your coach&apos;s install topics come first below.</p>
           )}
         </section>
+      )}
+
+      {messagesOn && (
+        <Link href="/study/messages" className="btn btn-ghost min-h-11">
+          Messages{newMessages > 0 ? ` (${newMessages} new)` : ""}
+        </Link>
+      )}
+
+      {signals > 0 && (
+        <Link href="/study/signals" className="btn btn-ghost min-h-11">
+          Signals ({signals})
+        </Link>
+      )}
+
+      {scoutCards > 0 && (
+        <Link href="/study/scout" className="btn btn-ghost min-h-11">
+          Scout team cards ({scoutCards})
+        </Link>
       )}
 
       <TeachSection teamId={me.team.id} playerId={me.player.id} position={me.position} />

@@ -164,7 +164,8 @@ export const teamCoaches = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text().$type<"owner" | "coach">().notNull().default("coach"),
+    /** owner = head coach; see src/shared/access/permissions.ts for what each role may do */
+    role: text().$type<"owner" | "admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] })],
@@ -380,6 +381,8 @@ export const answers = pgTable(
     questionId: text().notNull(),
     quizType: text().notNull(),
     correct: boolean().notNull(),
+    /** credit, 0 to 1, for answers that can be partly right (a drawn play); null = all or nothing, per `correct` */
+    score: real(),
     responseMs: integer().notNull(),
     createdAt: createdAt(),
   },

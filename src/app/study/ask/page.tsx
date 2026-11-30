@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePlayer } from "@/server/player-session";
 import { AskBox } from "./ask-box";
+import { Usage } from "../usage";
 
 export const metadata = { title: "Ask the playbook" };
 
@@ -8,6 +9,7 @@ export default async function Ask() {
   await requirePlayer();
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+      <Usage kind="ask" />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

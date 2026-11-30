@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { pct, resultsByPlay, resultsByPlayer } from "@/server/results";
-import { requireCoach } from "@/server/teams";
+import { notFound } from "next/navigation";
+import { getAccess } from "@/shared/access/server";
+import { duration, usageByPlayer } from "@/shared/usage/server";
 import { gameReady, setProgress } from "@/teach/progress";
 
 const tone = (p: number) => (p >= 85 ? "bg-ok-bg text-ok" : p >= 60 ? "bg-warn-bg text-warn" : "bg-bad-bg text-bad");
@@ -9,11 +11,19 @@ export const metadata = { title: "Results" };
 
 export default async function Results({ params }: PageProps<"/t/[teamId]/results">) {
   const { teamId } = await params;
-  await requireCoach(teamId);
+  // players' results are a permission: a role without it can't open them
+  if (!(await getAccess(teamId)).can("results.view")) notFound();
   const byPlayer = await resultsByPlayer(teamId);
   const byPlay = await resultsByPlay(teamId);
   const ready = await gameReady(teamId);
   const sets = await setProgress(teamId);
+  const usage = await usageByPlayer(teamId, 7);
+  const time = (playerId: string, kinds?: string[]) => usage.filter((u) => u.playerId === playerId && (!kinds || kinds.includes(u.kind))).reduce((t, u) => t + u.seconds, 0);
+  const lastSeen = (playerId: string) => {
+    const at = usage.filter((u) => u.playerId === playerId).map((u) => new Date(u.lastAt).getTime());
+    return at.length ? new Date(Math.max(...at)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "not this week";
+  };
+  const activity = [...byPlayer].sort((a, b) => time(b.playerId) - time(a.playerId));
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -25,6 +35,43 @@ export default async function Results({ params }: PageProps<"/t/[teamId]/results
           </Link>
         </p>
       </div>
+
+      <section>
+        <h2 className="mb-2 font-semibold">In the app, last 7 days</h2>
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr>
+                <th className="p-2">Player</th>
+                <th className="p-2 text-right">Total</th>
+                <th className="p-2 text-right">Lessons and sets</th>
+                <th className="p-2 text-right">Quizzes and practice</th>
+                <th className="p-2 text-right">Plays and scout cards</th>
+                <th className="p-2 text-right">Film</th>
+                <th className="p-2 text-right">Last in</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activity.map((p) => (
+                <tr key={p.playerId} className="border-t border-line">
+                  <td className="p-2 whitespace-nowrap">
+                    <Link href={`/t/${teamId}/results/${p.playerId}`} className="underline">
+                      {p.name}
+                    </Link>
+                  </td>
+                  <td className="p-2 text-right font-semibold tabular-nums">{duration(time(p.playerId))}</td>
+                  <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["lesson", "study_set"]))}</td>
+                  <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["quiz", "practice"]))}</td>
+                  <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["plays", "scout"]))}</td>
+                  <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["film"]))}</td>
+                  <td className="p-2 text-right whitespace-nowrap text-muted">{lastSeen(p.playerId)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-1 text-xs text-muted">Counted only while a page is open in front of the player. Tap a name for that player&rsquo;s assigned sets: the grade, what was right, and what to review.</p>
+      </section>
 
       {ready && (
         <section>

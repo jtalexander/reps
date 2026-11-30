@@ -2,7 +2,8 @@ import Link from "next/link";
 import { LEVEL_LABEL, type Level } from "@/domain/readiness";
 import { adminTeams, requireAdmin, unattributedSpend, type AdminTeam } from "@/server/admin";
 import { DEFAULT_CAP_USD } from "@/teach/usage";
-import { setAiAccessAction, setAiCapAction } from "./actions";
+import { allPendingHeadCoachChanges, userNames } from "@/shared/access/server";
+import { decideHeadCoachChangeAsRepWonAction, setAiAccessAction, setAiCapAction } from "./actions";
 
 export const metadata = { title: "Admin" };
 
@@ -15,6 +16,8 @@ export default async function Admin() {
   const list = await adminTeams();
   const loose = await unattributedSpend();
   const waiting = list.filter((t) => t.access === "pending");
+  const changes = await allPendingHeadCoachChanges();
+  const people = await userNames(changes.flatMap((c) => [c.toUserId, c.requestedBy]));
   const total = list.reduce((a, t) => a + t.spend, 0) + loose;
   const players = list.reduce((a, t) => a + t.players, 0);
 
@@ -56,6 +59,41 @@ export default async function Admin() {
           </ul>
         </section>
       )}
+
+      {changes.length > 0 && (
+        <section className="card flex flex-col gap-2 p-4">
+          <h2 className="font-semibold">Head coach changes waiting for a second approval</h2>
+          <p className="text-sm text-muted">An admin asked for these. The team&apos;s head coach or another admin can approve; approve here only when the team has nobody else who can.</p>
+          <ul className="flex flex-col">
+            {changes.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
+                <span>
+                  <b>{list.find((t) => t.id === c.teamId)?.name ?? "A team"}</b>: {people[c.requestedBy] ?? "an admin"} asked to make {people[c.toUserId] ?? "a coach"} head coach
+                  <span className="block text-xs text-muted">Asked {day(c.createdAt)}</span>
+                </span>
+                <span className="flex gap-2">
+                  <form action={decideHeadCoachChangeAsRepWonAction.bind(null, c.teamId, c.id, true)}>
+                    <button className="btn btn-primary min-h-9 px-3 text-sm">Approve</button>
+                  </form>
+                  <form action={decideHeadCoachChangeAsRepWonAction.bind(null, c.teamId, c.id, false)}>
+                    <button className="btn btn-outline min-h-9 px-3 text-sm">Decline</button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="card flex flex-wrap items-center justify-between gap-2 p-4">
+        <div>
+          <h2 className="font-semibold">Subscriptions</h2>
+          <p className="text-sm text-muted">What each school has bought, trials, and what is about to end.</p>
+        </div>
+        <Link href="/admin/subscriptions" className="btn btn-primary min-h-9 px-4 text-sm">
+          Manage subscriptions
+        </Link>
+      </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">All teams</h2>

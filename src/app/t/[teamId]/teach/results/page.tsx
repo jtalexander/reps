@@ -3,7 +3,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { players } from "@/db/schema";
 import { askLog, topics } from "@/db/teach-schema";
-import { requireCoach } from "@/server/teams";
+import { notFound } from "next/navigation";
+import { getAccess } from "@/shared/access/server";
 import { mastery, openAnswers, weakSpots } from "@/teach/service";
 import { GradeOverride } from "./grade-override";
 
@@ -13,7 +14,8 @@ const tone = (p: number) => (p >= 85 ? "bg-ok-bg text-ok" : p >= 60 ? "bg-warn-b
 
 export default async function TeachResults({ params }: PageProps<"/t/[teamId]/teach/results">) {
   const { teamId } = await params;
-  await requireCoach(teamId);
+  // players' results are a permission: a role without it can't open them
+  if (!(await getAccess(teamId)).can("results.view")) notFound();
   const roster = await db.select().from(players).where(and(eq(players.teamId, teamId), eq(players.active, true))).orderBy(asc(players.name));
   const ts = await db.select().from(topics).where(and(eq(topics.teamId, teamId), eq(topics.archived, false))).orderBy(asc(topics.sort));
   const m = await mastery(teamId);

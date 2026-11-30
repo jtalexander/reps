@@ -29,7 +29,8 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   const fromPlaybook = team.routeTree ? null : treeFromPlaybook(team.naming?.route_tree);
   const tree = team.routeTree ?? fromPlaybook ?? COMMON_TREE;
   const treeSource = team.routeTree ? "saved" : fromPlaybook ? "playbook" : "common";
-  const owner = role === "owner";
+  // the head coach and admins manage the team
+  const owner = role === "owner" || role === "admin";
   const coaches = await listCoaches(teamId);
   const data = await playerDataCounts(teamId);
   const h = await headers();
@@ -86,15 +87,20 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
         <button className="btn btn-primary self-start">Save</button>
       </form>
       <section className="card flex flex-col gap-3 p-4">
-        <h2 className="font-semibold">Coaches</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Coaches</h2>
+          <a href={`/t/${teamId}/settings/access`} className="text-sm underline">
+            Roles and what each can do
+          </a>
+        </div>
         <ul className="flex flex-col gap-1 text-sm">
           {coaches.map((c) => (
             <li key={c.userId} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-1.5">
               <span>
-                <b>{c.name}</b> <span className="text-muted">{c.email}</span> {c.role === "owner" && <span className="text-xs text-muted">· owner</span>}
+                <b>{c.name}</b> <span className="text-muted">{c.email}</span> {c.role === "owner" && <span className="text-xs text-muted">· head coach</span>}
                 {c.userId === user.id && <span className="text-xs text-muted"> · you</span>}
               </span>
-              {owner && c.role === "coach" && (
+              {owner && c.role !== "owner" && (
                 <form action={removeCoachAction.bind(null, teamId, c.userId)}>
                   <button className="text-sm text-muted underline">Remove</button>
                 </form>
@@ -127,7 +133,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
             )}
           </div>
         ) : (
-          <p className="text-sm text-muted">The team&apos;s owner adds and removes coaches.</p>
+          <p className="text-sm text-muted">The head coach or an admin adds and removes coaches.</p>
         )}
       </section>
 
@@ -149,7 +155,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
             {deleted === "no" ? "Nothing was deleted: type DELETE to confirm." : `Deleted ${deleted} players and all their data.`}
           </p>
         )}
-        {owner && data.players > 0 && (
+        {role === "owner" && data.players > 0 && (
           <form action={deleteAllPlayersAction.bind(null, teamId)} className="flex flex-wrap items-end gap-2">
             <div>
               <label className="label" htmlFor="confirm">
