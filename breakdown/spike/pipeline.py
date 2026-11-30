@@ -20,6 +20,13 @@ from pathlib import Path
 DEFAULT_MODEL = "RFDETRMedium"
 DEFAULT_BATCH = 16
 DEFAULT_THRESHOLD = 0.3
+# ByteTrack's defaults (start a track at 0.7, first-pass match at 0.6) suit a
+# detector trained on the target. Stock COCO weights score small, distant
+# players mostly 0.3-0.7, and with the defaults about 4 of 25 people in a crowd
+# got a track. These kept about 17 of 25. Tracking is a tiny share of the time,
+# so this changes the outputs much more than the cost.
+TRACK_ACTIVATION_THRESHOLD = 0.35
+TRACK_HIGH_CONF_THRESHOLD = 0.4
 
 
 @dataclass(frozen=True)
@@ -127,7 +134,11 @@ def process_clip(
     out_w, out_h = output_size(src_w, src_h, config.max_height)
     resize = (out_w, out_h) != (src_w, src_h)
 
-    tracker = ByteTrackTracker(frame_rate=out_fps)
+    tracker = ByteTrackTracker(
+        frame_rate=out_fps,
+        track_activation_threshold=TRACK_ACTIVATION_THRESHOLD,
+        high_conf_det_threshold=TRACK_HIGH_CONF_THRESHOLD,
+    )
     writer = box_ann = label_ann = None
     if annotated_path:
         writer = _VideoWriter(Path(annotated_path), out_w, out_h, out_fps)
@@ -138,12 +149,13 @@ def process_clip(
     frames_out: list[dict] = []
     track_ids: set[int] = set()
     n_boxes = 0
+    n_dets = 0  # person detections before tracking, to compare with n_boxes
     batch_rgb: list = []
     batch_bgr: list = []
     batch_idx: list[int] = []
 
     def flush() -> None:
-        nonlocal n_boxes
+        nonlocal n_boxes, n_dets
         if not batch_rgb:
             return
         t0 = time.perf_counter()
@@ -154,6 +166,7 @@ def process_clip(
             t0 = time.perf_counter()
             if len(det):
                 det = det[det.data["class_name"] == "person"]
+            n_dets += len(det)
             tracked = tracker.update(det)
             if len(tracked):  # unconfirmed detections come back with id -1
                 tracked = tracked[tracked.tracker_id >= 0]
@@ -241,6 +254,7 @@ def process_clip(
         "height": out_h,
         "fps": round(out_fps, 3),
         "frames_processed": len(frames_out),
+        "detections": n_dets,
         "boxes": n_boxes,
         "tracks": len(track_ids),
         "timings": {k: round(v, 4) for k, v in t.items()},

@@ -54,7 +54,9 @@ image = (
     # torch comes in as a dependency of rfdetr. If the container reports
     # "CUDA not available", pin torch/torchvision to a build that matches
     # Modal's driver (see README, "If CUDA is not available").
-    .pip_install("rfdetr==1.12.1", "trackers==2.7.1", "supervision==0.32.3")
+    # trackers 2.7.1 needs pyDeprecate>=0.12 and rfdetr 1.12.1 needs <0.10, so
+    # they cannot be installed together; 2.7.0 accepts both.
+    .pip_install("rfdetr==1.12.1", "trackers==2.7.0", "supervision==0.32.3")
     .env(SPIKE_ENV)
     .run_function(_bake_weights)
     .add_local_file(HERE / "pipeline.py", "/root/pipeline.py")

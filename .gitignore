@@ -51,3 +51,4 @@ next-env.d.ts
 # breakdown spike (python)
 __pycache__/
 /breakdown/spike/out/
+/.venv-spike/

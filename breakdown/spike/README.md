@@ -4,21 +4,44 @@ Measures the GPU time and cost of running player detection + tracking over one
 game of film on Modal. It does not measure accuracy. Separate from Install (the
 Next.js app in `src/`); nothing here is imported by it.
 
-**Status: not yet run on Modal.** The pipeline was run end to end on CPU with a
-short clip, and the report math was checked with synthetic numbers. The Modal
-app imports and its CLI parses, but no container has been built or started, so
-there are no real numbers yet.
+**Status: not yet run on Modal.** The pipeline was run end to end on CPU with
+the exact package versions the image installs, on a clip with people in it, and
+the report math was checked with synthetic numbers. The Modal app imports and
+its CLI parses, but no container has been built or started, so there are no real
+numbers yet.
 
 ## Run it
 
+You need Python 3.10 or newer, a Modal account, and one game of film as a folder
+of `.mp4` files, ideally one file per play. A single full-game file also works,
+but then one container does the whole game and the wall clock is the whole
+game's processing time.
+
+From the repo root, macOS/Linux:
+
 ```bash
-pip install modal            # the only local dependency
-modal setup                  # once, to log in
-modal run breakdown/spike/modal_app.py --clips-dir /path/to/hudl-game
+python3 -m venv .venv-spike && source .venv-spike/bin/activate
+pip install modal==1.6.4     # the only local dependency
+modal setup                  # once: opens a browser to log in
+modal run breakdown/spike/modal_app.py --clips-dir /path/to/game --limit 3
+modal run breakdown/spike/modal_app.py --clips-dir /path/to/game
 ```
 
-`--clips-dir` is a folder of `.mp4` files (one game). Start with `--limit 3` to
-check the image builds and the GPU is visible before paying for a full game.
+Windows (PowerShell):
+
+```powershell
+py -m venv .venv-spike; .venv-spike\Scripts\Activate.ps1
+pip install modal==1.6.4
+modal setup
+modal run breakdown/spike/modal_app.py --clips-dir "C:\path\to\game" --limit 3
+modal run breakdown/spike/modal_app.py --clips-dir "C:\path\to\game"
+```
+
+Do the `--limit 3` run first. The first run builds the image (a few minutes,
+about 400 MB of weights baked in) and shows whether the GPU is visible before
+you pay for a full game. Later runs reuse the image. Set knobs as environment
+variables before `modal run`: `SPIKE_GPU=H100 modal run ...` in bash,
+`$env:SPIKE_GPU="H100"` then `modal run ...` in PowerShell.
 
 It uploads the clips to a Modal volume, then runs three configs one after
 another, each on its own cold pool of L4 containers with clips in parallel:
@@ -70,7 +93,7 @@ They were taken from third-party summaries of Modal's pricing page on
 | Part | Choice | License |
 |---|---|---|
 | Detector | RF-DETR Medium, stock COCO weights, `person` class only (`rfdetr` 1.12.1) | Apache 2.0 |
-| Tracker | ByteTrack from Roboflow `trackers` 2.7.1 | Apache 2.0 |
+| Tracker | ByteTrack from Roboflow `trackers` 2.7.0 | Apache 2.0 |
 | Boxes/drawing | `supervision` 0.32.3 | MIT |
 | Video decode | OpenCV | Apache 2.0 |
 
@@ -94,6 +117,17 @@ should pick its encoder deliberately.
   25 fps gives 12.5, 60 gives 10. Skipped frames are still decoded.
 - Decode is on CPU (no NVDEC) and inference is plain PyTorch FP32 (no TensorRT,
   no half precision). These are the first levers if the cost needs to come down.
+  The cheapest to try is rfdetr's own optimized predictor
+  (`model.inference(compile=True, batch_size=..., dtype="float16")`, CUDA graphs
+  on GPU). It compiles for a fixed batch size, so the last partial batch of each
+  clip would need padding. Not done here because it could not be tested without
+  a GPU.
+- Tracker thresholds are lowered from ByteTrack's defaults (see
+  `pipeline.py`) because the stock COCO detector is unsure of small, distant
+  players. Compare "People detected per frame" with "People tracked per frame"
+  in the report and the sample video before reading anything into the JSON.
+- Cold start compares your computer's clock with the container's. If your clock
+  is off by a few seconds, so is that column; sync it before the run.
 - With more clips than `SPIKE_MAX_CONTAINERS`, clips queue; wall clock then
   depends on that limit. Modal plans cap concurrent GPUs.
 - Clips stay on the Modal volume `repwon-breakdown-spike` after a run. The
@@ -113,6 +147,6 @@ GPU driver supports. In `modal_app.py`, install a matching build before
 ## Local smoke test
 
 ```bash
-pip install rfdetr==1.12.1 trackers==2.7.1 supervision==0.32.3
+pip install rfdetr==1.12.1 trackers==2.7.0 supervision==0.32.3
 python breakdown/spike/pipeline.py clip.mp4 /tmp/out 720p_10fps
 ```

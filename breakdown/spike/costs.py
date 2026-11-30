@@ -83,6 +83,8 @@ def summarize(
     cold_start_s = median(max(0.0, c["ready_ts"] - submit_ts) for c in containers)
 
     frames = sum(r["frames_processed"] for r in results)
+    detections = sum(r.get("detections", 0) for r in results)
+    boxes = sum(r["boxes"] for r in results)
     video_s = sum(r["duration_s"] for r in results)
     proc = [r["process_s"] for r in results]
     infer = [r["timings"]["infer"] for r in results]
@@ -99,6 +101,8 @@ def summarize(
         "resolution": f'{results[0]["width"]}x{results[0]["height"]}',
         "fps_sampled": results[0]["fps"],
         "frames_processed": frames,
+        "detections_per_frame": detections / frames if frames else 0.0,
+        "tracked_per_frame": boxes / frames if frames else 0.0,
         "video_seconds": video_s,
         "container_init_s": init_s / len(containers),
         "stage_seconds": stage_totals,
@@ -151,15 +155,17 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         if "H100_projected" in r:
             out.append(_fmt_row(f"{r['config']} (H100, projected)", r["H100_projected"]))
     out += ["", "| Config | Clips | Failed | Containers | Resolution | Sampled fps | Frames | "
-            "Container init (s) | Decode s | Infer s | Track s | JSON s | Inference share |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+            "Container init (s) | Decode s | Infer s | Track s | JSON s | Inference share | "
+            "People detected per frame | People tracked per frame |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         s = r["stage_seconds"]
         out.append(
             f"| {r['config']} | {r['clips']} | {r['failed']} | {r['containers']} | "
             f"{r['resolution']} | {r['fps_sampled']:.1f} | {r['frames_processed']} | "
             f"{r['container_init_s']:.1f} | {s['decode']:.1f} | {s['infer']:.1f} | "
-            f"{s['track']:.1f} | {s['write']:.1f} | {r['infer_share']:.0%} |"
+            f"{s['track']:.1f} | {s['write']:.1f} | {r['infer_share']:.0%} | "
+            f"{r['detections_per_frame']:.1f} | {r['tracked_per_frame']:.1f} |"
         )
     out += [
         "",
@@ -173,6 +179,9 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         "- Wall clock is submit to last clip done, clips in parallel, containers starting cold.",
         "- Cold start is the median time from submit to a fresh container being ready.",
         "- Resolution and Sampled fps show the first clip's values.",
+        "- People detected per frame counts `person` boxes from the detector; people tracked "
+        "per frame counts the boxes that made it into a track (what the JSON holds). An "
+        "all-22 shot should detect about 22 plus officials.",
         "- Time writing the annotated sample video is excluded everywhere.",
     ]
     if gpu == "L4":
