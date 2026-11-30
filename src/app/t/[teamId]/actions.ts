@@ -60,6 +60,7 @@ import {
 import { newJoinCode } from "@/server/teams";
 import { audit } from "@/shared/access/audit";
 import { requireEditor, requirePermission } from "@/shared/access/server";
+import { titleFromForm } from "./settings/coach-titles";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (err: unknown): { ok: false; error: string } => ({
@@ -408,7 +409,7 @@ export async function newCoachInviteAction(teamId: string, fd: FormData): Promis
 
 /** A coach's title on the staff. A label only; roles decide what they can do. */
 export async function setCoachTitleAction(teamId: string, userId: string, fd: FormData): Promise<void> {
-  const title = String(fd.get("title") ?? "").trim().slice(0, 40);
+  const title = titleFromForm(fd);
   await requirePermission(teamId, "team.manage", "team.coach_title_set", { coachId: userId, title });
   if (/^[0-9a-f-]{36}$/i.test(userId)) await setCoachTitle(teamId, userId, title);
   revalidatePath(`/t/${teamId}/settings`);

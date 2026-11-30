@@ -1,3 +1,4 @@
+import { CoachTitleFields } from "./coach-title";
 import { LEVELS, LEVEL_LABEL } from "@/domain/readiness";
 import { term, TermsSchema } from "@/domain/terms";
 import { COMMON_TREE, TREE_NUMBERS, treeFromPlaybook } from "@/domain/route-tree";
@@ -131,7 +132,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
               </span>
               {owner && (
                 <form action={setCoachTitleAction.bind(null, teamId, c.userId)} className="flex items-center gap-2">
-                  <input name="title" defaultValue={c.title} maxLength={40} className="input h-9 w-48 text-sm" placeholder="Title, e.g. RB Coach" aria-label={`${c.name}'s title`} list="coach-titles" />
+                  <CoachTitleFields name={c.name} title={c.title} />
                   <button className="text-sm underline">Save</button>
                 </form>
               )}
@@ -143,12 +144,13 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
             </li>
           ))}
         </ul>
-        <datalist id="coach-titles">
-          {["Offensive Coordinator", "Defensive Coordinator", "Special Teams Coordinator", "QB Coach", "RB Coach", "WR Coach", "TE Coach", "OL Coach", "DL Coach", "LB Coach", "DB Coach", "Strength Coach", "Athletic Trainer", "Team Manager"].map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
-        <p className="text-xs text-muted">The role decides what a coach can do. The title is only what they&apos;re called on your staff; change roles on the Roles page.</p>
+        <p className="text-xs text-muted">
+          A title is only a label: what the coach is called on your staff. It doesn&apos;t change what they can do. To change that, use{" "}
+          <a href={`/t/${teamId}/settings/access`} className="underline">
+            Roles and what each can do
+          </a>
+          .
+        </p>
         {owner ? (
           <div className="flex flex-col gap-2 border-t border-line pt-3">
             <h3 className="text-sm font-semibold">Invite a coach</h3>
