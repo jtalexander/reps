@@ -38,6 +38,6 @@ describe("question quality", () => {
 
   it("allows an honest two-way read and leaves non-choice questions alone", () => {
     expect(questionProblem(q("The end crashes. Give or keep?", ["Give", "Keep"], "Keep"))).toBeNull();
-    expect(questionProblem({ ...q("Draw your route.", [], ""), kind: "draw", choices: undefined, answer: "X" } as Question)).toBeNull();
+    expect(questionProblem({ ...q("Draw your route.", [], ""), kind: "draw", choices: [], answer: "X" })).toBeNull();
   });
 });
