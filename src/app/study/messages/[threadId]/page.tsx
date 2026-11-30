@@ -15,11 +15,11 @@ export default async function PlayerThread({ params }: PageProps<"/study/message
   const me = await requirePlayer();
   const data = await threadForPlayer(me.team.id, me.player, threadId);
   if (!data) notFound();
-  const { thread, messages } = data;
+  const { thread, messages, canWrite } = data;
   const on = await messagingOn(me.team.id);
   const group = thread.kind === "position";
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-4 px-4 py-6">
       <Usage kind="messages" refId={thread.id} />
       <header>
         <Link href="/study/messages" className="text-sm text-muted underline">
@@ -45,8 +45,22 @@ export default async function PlayerThread({ params }: PageProps<"/study/message
           </li>
         ))}
       </ol>
-      {on ? <ReplyForm threadId={thread.id} placeholder={group ? "Write to your group" : "Write back"} /> : <p className="text-sm text-muted">Your coaches have messages turned off.</p>}
-      <p className="text-xs text-muted">Your whole coaching staff can read this.</p>
+      {!canWrite ? (
+        <p className="card p-3 text-sm text-muted">
+          A teammate shared this question so everyone can learn from it. You can read it; to follow up,{" "}
+          <Link href={`/study/messages${thread.aboutKind !== "general" && thread.aboutId ? `?about=${thread.aboutKind}:${thread.aboutId}` : ""}`} className="underline">
+            ask your own question
+          </Link>
+          .
+        </p>
+      ) : on ? (
+        <ReplyForm threadId={thread.id} placeholder={group ? "Write to your group" : "Write back"} />
+      ) : (
+        <p className="text-sm text-muted">Your coaches have messages turned off.</p>
+      )}
+      <p className="text-xs text-muted">
+        Your whole coaching staff can read this.{!group && thread.shared ? " This question is shared: your teammates can read it too." : ""}
+      </p>
     </main>
   );
 }

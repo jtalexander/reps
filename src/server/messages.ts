@@ -137,7 +137,14 @@ export interface PlayerRef {
   positions: string[];
 }
 
+/** Whether a player may read a thread: his own questions, his position groups' threads, and questions a teammate chose to share. */
 function playerMaySee(thread: Thread, player: PlayerRef): boolean {
+  if (thread.kind === "question") return thread.playerId === player.id || thread.shared;
+  return groupsOf(player.positions).includes(thread.positionGroup);
+}
+
+/** Whether a player may write in a thread. A shared question is read-only for everyone but the player who asked it. */
+function playerMayWrite(thread: Thread, player: PlayerRef): boolean {
   if (thread.kind === "question") return thread.playerId === player.id;
   return groupsOf(player.positions).includes(thread.positionGroup);
 }
@@ -148,11 +155,12 @@ export async function playerThreads(teamId: string, player: PlayerRef, database:
   await ensurePositionThreads(teamId, groups, database);
   const rows = (await database.select().from(messageThreads).where(eq(messageThreads.teamId, teamId)).orderBy(desc(messageThreads.lastMessageAt))).filter((t) => playerMaySee(t, player));
   const unread = await unreadCounts(teamId, playerKey(player.id), rows.map((t) => t.id), database);
-  return rows.map((t) => ({ thread: t, unread: unread.get(t.id) ?? 0 }));
+  return rows.map((t) => ({ thread: t, unread: unread.get(t.id) ?? 0, mine: t.kind !== "question" || t.playerId === player.id }));
 }
 
 export async function playerUnread(teamId: string, player: PlayerRef, database: Db = db): Promise<number> {
-  return (await playerThreads(teamId, player, database)).reduce((n, t) => n + t.unread, 0);
+  // a teammate's shared question is there to read, not something waiting on this player
+  return (await playerThreads(teamId, player, database)).filter((t) => t.mine).reduce((n, t) => n + t.unread, 0);
 }
 
 async function throttle(teamId: string, playerId: string, database: Db) {
@@ -173,7 +181,7 @@ export async function aboutChoices(teamId: string, database: Db = db) {
 }
 
 /** A player asks the staff a question. */
-export async function startQuestion(teamId: string, player: PlayerRef, input: { to: string; aboutKind: string; aboutId: string | null; body: string }, database: Db = db): Promise<string> {
+export async function startQuestion(teamId: string, player: PlayerRef, input: { to: string; aboutKind: string; aboutId: string | null; body: string; shared?: boolean }, database: Db = db): Promise<string> {
   if (!(await messagingOn(teamId, database))) throw new Error("Messages are turned off for your team.");
   const body = clean(input.body);
   if (!body) throw new Error("Type your question.");
@@ -196,7 +204,7 @@ export async function startQuestion(teamId: string, player: PlayerRef, input: { 
   return database.transaction(async (tx) => {
     const [thread] = await tx
       .insert(messageThreads)
-      .values({ teamId, kind: "question", positionGroup: groupsOf(player.positions)[0] ?? "", playerId: player.id, toRole: to, aboutKind, aboutId, aboutLabel, subject })
+      .values({ teamId, kind: "question", positionGroup: groupsOf(player.positions)[0] ?? "", playerId: player.id, toRole: to, aboutKind, aboutId, aboutLabel, subject, shared: input.shared === true })
       .returning({ id: messageThreads.id });
     await tx.insert(messages).values({ teamId, threadId: thread!.id, authorPlayerId: player.id, authorName: player.name, fromCoach: false, body });
     return thread!.id;
@@ -215,13 +223,23 @@ export async function threadForPlayer(teamId: string, player: PlayerRef, threadI
   if (!thread || !playerMaySee(thread, player)) return null;
   const rows = await database.select().from(messages).where(and(eq(messages.teamId, teamId), eq(messages.threadId, thread.id))).orderBy(asc(messages.createdAt));
   await markRead(teamId, thread.id, playerKey(player.id), database);
-  return { thread, messages: rows.map((m) => ({ id: m.id, author: m.authorName, fromCoach: m.fromCoach, mine: m.authorPlayerId === player.id, at: m.createdAt, removed: !!m.removedAt, body: m.removedAt ? "" : m.body })) };
+  return { thread, canWrite: playerMayWrite(thread, player), messages: rows.map((m) => ({ id: m.id, author: m.authorName, fromCoach: m.fromCoach, mine: m.authorPlayerId === player.id, at: m.createdAt, removed: !!m.removedAt, body: m.removedAt ? "" : m.body })) };
+}
+
+/** Stop (or start) sharing a question with the team. For a coach, or the player who asked. */
+export async function setThreadShared(teamId: string, threadId: string, shared: boolean, database: Db = db) {
+  if (!UUID.test(threadId)) return;
+  await database
+    .update(messageThreads)
+    .set({ shared })
+    .where(and(eq(messageThreads.teamId, teamId), eq(messageThreads.id, threadId), eq(messageThreads.kind, "question")));
 }
 
 export async function postAsPlayer(teamId: string, player: PlayerRef, threadId: string, text: string, database: Db = db) {
   if (!(await messagingOn(teamId, database))) throw new Error("Messages are turned off for your team.");
   const thread = await getThread(teamId, threadId, database);
   if (!thread || !playerMaySee(thread, player)) throw new Error("Thread not found.");
+  if (!playerMayWrite(thread, player)) throw new Error("Only the player who asked can add to this question. Ask your own to follow up.");
   const body = clean(text);
   if (!body) throw new Error("Type a message.");
   await throttle(teamId, player.id, database);
@@ -255,13 +273,29 @@ export function coordinatorFor(positionGroup: string, coach: { role: string }, m
   return !anyone && !coveredGroups.has("__coordinator_role") && coach.role === "owner";
 }
 
-/** Whether a question was sent to this coach. Everyone on staff can read it either way. */
-function forCoach(thread: Thread, coach: CoachRef, myGroups: string[], coveredGroups: Set<string>): boolean {
-  if (thread.kind !== "question") return myGroups.includes(thread.positionGroup);
-  if (thread.toRole === "head_coach") return coach.role === "owner";
-  if (thread.toRole === "coordinator") return coordinatorFor(thread.positionGroup, coach, myGroups, coveredGroups);
-  // to the position coach: the coach of that group, or the head coach when nobody has that group
-  return myGroups.includes(thread.positionGroup) || (!coveredGroups.has(thread.positionGroup) && coach.role === "owner");
+/**
+ * Whether a thread lands in this coach's list (and inbox email). A player's
+ * message goes to three people: his position coach, the coordinator for his
+ * side of the ball, and the head coach. A DB coach isn't sent the linemen's
+ * questions. Every coach who answers messages can still open any thread:
+ * nothing is ever private between one coach and one player.
+ */
+export function forCoach(thread: Pick<Thread, "positionGroup">, coach: { role: string }, myGroups: string[], coveredGroups: Set<string>): boolean {
+  if (coach.role === "owner") return true;
+  if (myGroups.includes(thread.positionGroup)) return true;
+  return coordinatorFor(thread.positionGroup, coach, myGroups, coveredGroups);
+}
+
+/** The groups and coordinator picks some coach has ticked, plus a marker when a coach holds the Coordinator role. */
+async function coveredPicks(teamId: string, groups: Record<string, string[]>, database: Db): Promise<Set<string>> {
+  const covered = new Set(Object.values(groups).flat());
+  const [hasRole] = await database
+    .select({ userId: teamCoaches.userId })
+    .from(teamCoaches)
+    .where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.role, "coordinator")))
+    .limit(1);
+  if (hasRole) covered.add("__coordinator_role");
+  return covered;
 }
 
 /** Every thread on the team for a coach, with whether it is his to answer and what is unread. */
@@ -269,14 +303,7 @@ export async function coachInbox(teamId: string, coach: CoachRef, database: Db =
   await ensurePositionThreads(teamId, GROUPS, database);
   const groups = await coachGroups(teamId, database);
   const mine = groups[coach.id] ?? [];
-  const covered = new Set(Object.values(groups).flat());
-  // so a coordinator question falls to the head coach only when no coach has the Coordinator role either
-  const [hasRole] = await database
-    .select({ userId: teamCoaches.userId })
-    .from(teamCoaches)
-    .where(and(eq(teamCoaches.teamId, teamId), eq(teamCoaches.role, "coordinator")))
-    .limit(1);
-  if (hasRole) covered.add("__coordinator_role");
+  const covered = await coveredPicks(teamId, groups, database);
   const rows = await database
     .select({ thread: messageThreads, player: players.name })
     .from(messageThreads)
@@ -399,12 +426,12 @@ export async function coachEmailsFor(teamId: string, threadId: string, origin: s
   ]);
   const newest = fromPlayers[0];
   if (!newest) return [];
-  const covered = new Set(Object.values(groups).flat());
+  const covered = await coveredPicks(teamId, groups, database);
   const what = thread.kind === "position" ? `wrote in the ${GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup} thread` : thread.aboutLabel ? `asked you about ${thread.aboutLabel}` : "sent you a question";
   const out: Email[] = [];
   for (const c of staff) {
     if (!can(asRole(c.role), "messages.reply", overrides)) continue;
-    if (!forCoach(thread, { id: c.id, name: c.name, role: c.role }, groups[c.id] ?? [], covered)) continue;
+    if (!forCoach(thread, { role: c.role }, groups[c.id] ?? [], covered)) continue;
     if (prefs.find((p) => p.userId === c.id)?.email === false) continue;
     // already something from a player he hasn't opened: he has been told
     const readAt = reads.find((r) => r.reader === userKey(c.id))?.readAt ?? null;

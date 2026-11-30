@@ -38,6 +38,7 @@ const LABEL: Record<string, string> = {
   "messages.replied": "Answered a player's message",
   "messages.removed": "Hid a message from players",
   "messages.positions_set": "Set the positions they coach",
+  "messages.shared_changed": "Changed whether a question is shared with the team",
   "messages.switched": "Turned messages on or off",
   "team.coach_invite_created": "Made a new coach invite link",
   "team.coach_invite_stopped": "Turned off the coach invite link",

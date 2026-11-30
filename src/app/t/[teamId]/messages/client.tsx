@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { safeCall } from "@/lib/safe-call";
-import { coachReplyAction, removeMessageAction, setEmailPrefAction, setMessagingAction, setMyGroupsAction, threadStatusAction } from "./actions";
+import { coachReplyAction, removeMessageAction, setEmailPrefAction, setMessagingAction, setMyGroupsAction, threadSharedAction, threadStatusAction } from "./actions";
 
 type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
 function useRun() {
@@ -48,6 +48,20 @@ export function StatusButton({ teamId, threadId, status }: { teamId: string; thr
     <button className="text-sm underline" disabled={busy} onClick={() => run(() => threadStatusAction(teamId, threadId, next))}>
       {status === "open" ? "Mark answered" : "Reopen"}
     </button>
+  );
+}
+
+/** Whether a player's question is shared with the team: a coach can turn it off (or on) for any question. */
+export function ShareSwitch({ teamId, threadId, shared }: { teamId: string; threadId: string; shared: boolean }) {
+  const { busy, msg, run } = useRun();
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-sm">
+      <span className={shared ? "rounded bg-ok-bg px-2 py-1 text-ok" : "text-muted"}>{shared ? "Shared with the team: every player can read it" : "Only the player who asked can see it"}</span>
+      <button className="underline" disabled={busy} onClick={() => run(() => threadSharedAction(teamId, threadId, !shared))}>
+        {shared ? "Stop sharing" : "Share with the team"}
+      </button>
+      {msg && <span className="text-bad">{msg}</span>}
+    </span>
   );
 }
 

@@ -32,7 +32,7 @@ export default async function Learn({ params }: PageProps<"/study/learn/[topicId
     mine.map((l) => l.conceptKey ?? ""),
   );
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-4 px-4 py-5">
       <Usage kind="lesson" refId={topicId} />
       <Link href="/study" className="text-sm text-muted underline">
         Back

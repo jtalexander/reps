@@ -33,7 +33,7 @@ export default async function MyProspect({ searchParams }: PageProps<"/study/pro
   const active = plans.filter((p) => p.active);
   const live = profile ? isPublic({ state: profile, consent: currentConsent(consents), publicOn: settings.publicOn, playerActive: true }) : false;
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-xl flex-1 lg:max-w-4xl lg:px-8 flex-col gap-8 px-4 py-6">
       <Usage kind="prospect" />
       <div>
         <Link href="/study" className="text-sm text-muted underline">

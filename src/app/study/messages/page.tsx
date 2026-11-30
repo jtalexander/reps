@@ -14,7 +14,7 @@ export default async function Messages({ searchParams }: PageProps<"/study/messa
   const me = await requirePlayer();
   if (!(await messagingOn(me.team.id))) {
     return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-6">
+      <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-4 px-4 py-6">
         <Link href="/study" className="text-sm text-muted underline">
           Study
         </Link>
@@ -25,10 +25,11 @@ export default async function Messages({ searchParams }: PageProps<"/study/messa
   }
   const [threads, choices, who] = await Promise.all([playerThreads(me.team.id, me.player), aboutChoices(me.team.id), whoAnswers(me.team.id, me.player)]);
   const groups = threads.filter((t) => t.thread.kind === "position");
-  const questions = threads.filter((t) => t.thread.kind === "question");
+  const questions = threads.filter((t) => t.thread.kind === "question" && t.mine);
+  const fromTeammates = threads.filter((t) => t.thread.kind === "question" && !t.mine);
   const start = typeof about === "string" && /^(topic|play):[0-9a-f-]{36}$/i.test(about) ? about : undefined;
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-5 px-4 py-6">
       <Usage kind="messages" />
       <header>
         <Link href="/study" className="text-sm text-muted underline">
@@ -60,12 +61,28 @@ export default async function Messages({ searchParams }: PageProps<"/study/messa
             </span>
             <span className="text-xs text-muted">
               To: {thread.toRole ? TO_LABEL[thread.toRole] : "Coaches"} · {thread.status === "answered" ? "Answered" : "Waiting for an answer"} · {when(thread.lastMessageAt)}
+              {thread.shared ? " · Shared with your team" : ""}
             </span>
           </Link>
         ))}
       </section>
 
-      <section className="card flex flex-col gap-3 p-4">
+      {fromTeammates.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-2xl">Questions teammates shared</h2>
+          <p className="text-sm text-muted">Questions other players asked and chose to share, with the coaches&rsquo; answers.</p>
+          {fromTeammates.map(({ thread }) => (
+            <Link key={thread.id} href={`/study/messages/${thread.id}`} className="card flex flex-col gap-1 p-3 hover:border-brand">
+              <span className="text-lg">{thread.subject}</span>
+              <span className="text-xs text-muted">
+                {thread.status === "answered" ? "Answered" : "Waiting for an answer"} · {when(thread.lastMessageAt)}
+              </span>
+            </Link>
+          ))}
+        </section>
+      )}
+
+      <section id="ask" className="card flex scroll-mt-4 flex-col gap-3 border-brand p-4">
         <h2 className="text-2xl">Ask a coach</h2>
         <AskForm who={who} topics={choices.topics} plays={choices.plays} about={start} />
       </section>

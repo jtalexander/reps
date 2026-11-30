@@ -10,7 +10,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (err: unknown): { ok: false; error: string } => ({ ok: false, error: err instanceof Error ? err.message : String(err) });
 
 /** A player asks the staff a question. Who he is comes from his signed cookie. */
-export async function askCoachAction(input: { to: string; aboutKind: string; aboutId: string | null; body: string }): Promise<Result<{ threadId: string }>> {
+export async function askCoachAction(input: { to: string; aboutKind: string; aboutId: string | null; body: string; shared?: boolean }): Promise<Result<{ threadId: string }>> {
   try {
     const me = await requirePlayer();
     const origin = await requestOrigin();

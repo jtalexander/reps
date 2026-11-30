@@ -115,4 +115,49 @@ describe("questions to a coordinator", () => {
     expect((await coachGroups(teamA, db))[coachId]!.sort()).toEqual(["DC", "OC", "QB"]);
     expect((await coachGroups(teamB, db))[coachId]).toBeUndefined();
   });
+
+  it("sends a player's message to his position coach, his side's coordinator and the head coach, and no one else", async () => {
+    const { forCoach } = await import("@/server/messages");
+    const covered = new Set(["QB", "DB", "OC", "DC"]);
+    const qb = { positionGroup: "QB" };
+    expect(forCoach(qb, { role: "owner" }, [], covered)).toBe(true);
+    expect(forCoach(qb, { role: "coach" }, ["QB"], covered)).toBe(true);
+    expect(forCoach(qb, { role: "coach" }, ["OC"], covered)).toBe(true);
+    // the DBs coach and the defensive coordinator aren't sent the quarterback's question
+    expect(forCoach(qb, { role: "coach" }, ["DB"], covered)).toBe(false);
+    expect(forCoach(qb, { role: "coach" }, ["DC"], covered)).toBe(false);
+    expect(forCoach(qb, { role: "admin" }, [], covered)).toBe(false);
+  });
+});
+
+describe("questions shared with the team", () => {
+  it("a shared question can be read by teammates but written in only by the asker; a private one stays private", async () => {
+    const m = await import("@/server/messages");
+    const mk = async (name: string, positions: string[]) => (await db.insert(players).values({ teamId: teamA, name, positions }).returning())[0]!;
+    const asker = await mk("Asker", ["QB"]);
+    const mate = await mk("Mate", ["LB"]);
+    const [outsider] = await db.insert(players).values({ teamId: teamB, name: "Other team", positions: ["QB"] }).returning();
+    const ref = (p: typeof asker) => ({ id: p.id, name: p.name, positions: p.positions });
+    const shared = await m.startQuestion(teamA, ref(asker), { to: "position_coach", aboutKind: "general", aboutId: null, body: "Do I read the end or the backer?", shared: true }, db);
+    const priv = await m.startQuestion(teamA, ref(asker), { to: "position_coach", aboutKind: "general", aboutId: null, body: "Private one" }, db);
+    // the teammate sees the shared one, read-only, and not the private one
+    const list = await m.playerThreads(teamA, ref(mate), db);
+    expect(list.filter((t) => t.thread.kind === "question").map((t) => [t.thread.id, t.mine])).toEqual([[shared, false]]);
+    const view = await m.threadForPlayer(teamA, ref(mate), shared, db);
+    expect(view).toMatchObject({ canWrite: false });
+    expect(view!.messages[0]!.body).toBe("Do I read the end or the backer?");
+    expect(await m.threadForPlayer(teamA, ref(mate), priv, db)).toBeNull();
+    await expect(m.postAsPlayer(teamA, ref(mate), shared, "me too", db)).rejects.toThrow(/Only the player who asked/);
+    // it never counts as something waiting on the teammate
+    expect(await m.playerUnread(teamA, ref(mate), db)).toBe(0);
+    // the asker can still write; another team's player sees nothing
+    await m.postAsPlayer(teamA, ref(asker), shared, "Thanks coach", db);
+    expect((await m.threadForPlayer(teamA, ref(asker), shared, db))!.canWrite).toBe(true);
+    expect(await m.threadForPlayer(teamB, ref(outsider!), shared, db)).toBeNull();
+    // a coach stops sharing: it disappears for the teammate; another team can't change it
+    await m.setThreadShared(teamB, shared, false, db);
+    expect(await m.threadForPlayer(teamA, ref(mate), shared, db)).not.toBeNull();
+    await m.setThreadShared(teamA, shared, false, db);
+    expect(await m.threadForPlayer(teamA, ref(mate), shared, db)).toBeNull();
+  });
 });

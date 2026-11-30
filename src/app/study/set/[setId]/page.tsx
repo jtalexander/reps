@@ -33,7 +33,7 @@ export default async function StudySet({ params }: PageProps<"/study/set/[setId]
   const total = ts.reduce((n, t) => n + questions.filter((q) => q.topicId === t.id).length, 0);
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-5">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-4 px-4 py-5">
       <Usage kind="study_set" refId={setId} />
       <Link href="/study" className="text-sm text-muted underline">
         Back

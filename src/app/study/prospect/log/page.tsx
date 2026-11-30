@@ -19,7 +19,7 @@ export default async function LogWorkout({ searchParams }: PageProps<"/study/pro
   const kind = category(rawKind);
   const [metrics, plans] = await Promise.all([listMetrics(me.team.id), listPlans(me.team.id, me.player.id)]);
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-xl flex-1 lg:max-w-4xl lg:px-8 flex-col gap-4 px-4 py-6">
       <Usage kind="prospect" refId="log" />
       <Link href="/study/prospect" className="text-sm text-muted underline">
         My development

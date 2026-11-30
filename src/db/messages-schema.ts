@@ -37,6 +37,8 @@ export const messageThreads = pgTable(
     aboutLabel: text().notNull().default(""),
     subject: text().notNull(),
     status: text().$type<"open" | "answered">().notNull().default("open"),
+    /** the asker ticked "let my teammates see this": teammates can read the question and the answers, never write in it */
+    shared: boolean().notNull().default(false),
     createdAt: createdAt(),
     lastMessageAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

@@ -37,6 +37,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
       <Link href={`/t/${teamId}/messages/${t.thread.id}`} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line py-2 hover:text-brand">
         <span className="min-w-0">
           <b>{t.player ?? "A player"}</b> <span className="text-muted">{t.thread.positionGroup}</span> · {t.thread.subject}
+          {t.thread.shared && <span className="ml-2 rounded bg-card-2 px-1.5 py-0.5 text-xs text-muted">shared with team</span>}
           {t.unread > 0 && <span className="ml-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-brand-ink">{t.unread} new</span>}
         </span>
         <span className="text-xs text-muted">
@@ -52,7 +53,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
         <div>
           <h1 className="text-4xl">Messages</h1>
           <p className="max-w-prose text-sm text-muted">
-            Players ask their position coach, a coordinator or the head coach, and each position group has a thread. Every coach who answers messages can read all of it: nothing here is private between one coach and one player, and nothing is deleted.
+            A player&rsquo;s message goes to three people: their position coach, the coordinator for their side of the ball, and the head coach. Other coaches aren&rsquo;t sent it, but any coach who answers messages can open any thread: nothing here is private between one coach and one player, and nothing is deleted.
           </p>
         </div>
         {access.can("team.manage") && <MessagingSwitch teamId={teamId} on={on} />}
@@ -65,10 +66,11 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
       </section>
 
       {others.length > 0 && (
-        <section className="card flex flex-col gap-1 p-4 text-sm">
-          <h2 className="text-2xl">Waiting on other coaches</h2>
-          <ul>{others.map(row)}</ul>
-        </section>
+        <details className="card p-4 text-sm">
+          <summary className="cursor-pointer text-lg">Other position groups ({others.length})</summary>
+          <p className="mt-1 text-muted">Not sent to you. They&rsquo;re here so the whole staff can always see what players and coaches say to each other.</p>
+          <ul className="mt-2">{others.map(row)}</ul>
+        </details>
       )}
 
       <section className="flex flex-col gap-2">
