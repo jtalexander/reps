@@ -95,3 +95,19 @@ export async function playerPlayResults(teamId: string, playerId: string, databa
 }
 
 export const pct = (c: number, t: number) => (t ? Math.round((c / t) * 100) : null);
+
+/**
+ * The team's quiz score by week, oldest first, for the last `weeks` weeks
+ * (weeks with no answers are left out). Credit as everywhere else: a drawn
+ * play can earn part of a point.
+ */
+export async function scoreByWeek(teamId: string, weeks = 6, database: Db = db) {
+  const since = new Date(Date.now() - weeks * 7 * 86_400_000);
+  const week = sql<Date>`date_trunc('week', ${answers.createdAt})`;
+  return database
+    .select({ week, total: sql<number>`count(*)::int`, correct: CREDIT })
+    .from(answers)
+    .where(and(eq(answers.teamId, teamId), gte(answers.createdAt, since)))
+    .groupBy(week)
+    .orderBy(week);
+}
