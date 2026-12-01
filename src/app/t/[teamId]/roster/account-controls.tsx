@@ -40,7 +40,7 @@ export function AccountControls({ teamId, playerId, playerName, username }: { te
       </button>
       {password && (
         <p className="w-full rounded-lg bg-ok-bg px-3 py-2 text-ok">
-          New password for {playerName}: <b className="font-mono text-base select-all">{password}</b>. It&apos;s shown once, so read it to them now.
+          New password for {playerName}: <b className="font-mono text-base select-all">{password}</b>. It&apos;s shown once, so read it to them now. They can change it to their own under My account.
         </p>
       )}
       {failed && <p className="w-full rounded-lg bg-bad-bg px-3 py-2 text-bad">That didn&apos;t work. Reload and try again.</p>}

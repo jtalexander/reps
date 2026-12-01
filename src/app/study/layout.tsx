@@ -32,6 +32,7 @@ export default async function StudyLayout({ children }: { children: ReactNode })
     ...(scout.length ? [{ href: "/study/scout", label: "Scout cards" }] : []),
     { href: "/study/ask", label: "Ask the playbook" },
     ...(prospect ? [{ href: "/study/prospect", label: "My development" }] : []),
+    { href: "/study/account", label: "My account" },
   ];
   return (
     <>
