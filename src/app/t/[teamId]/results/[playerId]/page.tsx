@@ -28,6 +28,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
   const mine = (rows: typeof usage7) => rows.filter((r) => r.playerId === playerId);
   const kinds = [...new Set(mine(usage30).map((r) => r.kind))] as ActivityKind[];
   const secs = (rows: typeof usage7, kind?: ActivityKind) => mine(rows).filter((r) => !kind || r.kind === kind).reduce((t, r) => t + r.seconds, 0);
+  const idle = (rows: typeof usage7, kind?: ActivityKind) => mine(rows).filter((r) => !kind || r.kind === kind).reduce((t, r) => t + (r.idleSeconds ?? 0), 0);
   const statusLabel = { done: "Done", late: "Done late", in_progress: "In progress", not_started: "Not started" } as const;
   const day = (d: Date) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const byType = await resultsByType(teamId, playerId);
@@ -58,6 +59,7 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
                 <th className="p-2">Where</th>
                 <th className="p-2 text-right">Last 7 days</th>
                 <th className="p-2 text-right">Last 30 days</th>
+                <th className="p-2 text-right">Idle, 30 days</th>
               </tr>
             </thead>
             <tbody>
@@ -66,17 +68,19 @@ export default async function PlayerResults({ params }: PageProps<"/t/[teamId]/r
                   <td className="p-2">{KIND_LABEL[k]}</td>
                   <td className="p-2 text-right tabular-nums">{duration(secs(usage7, k))}</td>
                   <td className="p-2 text-right tabular-nums">{duration(secs(usage30, k))}</td>
+                  <td className="p-2 text-right text-muted tabular-nums">{duration(idle(usage30, k))}</td>
                 </tr>
               ))}
               <tr className="border-t border-line font-semibold">
                 <td className="p-2">All of it</td>
                 <td className="p-2 text-right tabular-nums">{duration(secs(usage7))}</td>
                 <td className="p-2 text-right tabular-nums">{duration(secs(usage30))}</td>
+                <td className="p-2 text-right text-muted tabular-nums">{duration(idle(usage30))}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">Counted only while a page is open in front of the player. Time before this was switched on isn&rsquo;t here. Film shows up once players can watch film in the app.</p>
+        <p className="text-xs text-muted">Counted only while a page is open in front of the player and they are doing something. After two minutes with no touch, typing, scrolling or video playing, the time goes under Idle instead, and isn&rsquo;t part of the totals. Time before this was switched on isn&rsquo;t here. Film shows up once players can watch film in the app.</p>
         {visits.length > 0 && (
           <details className="text-sm">
             <summary className="cursor-pointer text-muted">Recent visits</summary>

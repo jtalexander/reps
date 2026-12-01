@@ -742,9 +742,43 @@ export function typesForPositions(positions: string[]): QuizType[] {
   return types;
 }
 
-/** All questions for one play and quiz type. */
+// ---------- quality gate ----------
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\brt\b/g, "right")
+    .replace(/\blt\b/g, "left")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Why a generated question isn't worth a player's time, or null when it is.
+ * Every question passes through here before it can be asked, whatever
+ * generator made it, so a bad pattern is fixed once for all of them.
+ *
+ *  - giveaway: the prompt already contains the answer and none of the other
+ *    choices ("Play call: Spread Left. What's the formation?" -> Spread Left);
+ *  - no real choice: a single option, or options that read the same (some
+ *    questions are honestly two-way: give or keep);
+ *  - nothing to answer: an empty or unknown answer.
+ */
+export function questionProblem(q: Question): string | null {
+  if (q.kind !== "choice") return null;
+  const choices = q.choices ?? [];
+  const correct = choices.find((c) => c.id === q.answer);
+  if (!correct || !plain(correct.label) || plain(correct.label) === "unknown") return "no answer";
+  const labels = choices.map((c) => plain(c.label));
+  if (new Set(labels).size !== labels.length) return "two choices read the same";
+  if (choices.length < 2) return "nothing to choose between";
+  const prompt = ` ${plain(q.prompt)} `;
+  const inPrompt = (label: string) => prompt.includes(` ${plain(label)} `);
+  if (inPrompt(correct.label) && !choices.some((c) => c.id !== correct.id && inPrompt(c.label))) return "the prompt gives the answer away";
+  return null;
+}
+
+/** All questions for one play and quiz type that are worth asking. */
 export function questionsFor(type: QuizType, play: QuizPlay, all: QuizPlay[], ctx: QuizContext, seed: number): Question[] {
-  return GENERATORS[type](play, all, ctx, rng(hashSeed(seed, type, play.id)));
+  return GENERATORS[type](play, all, ctx, rng(hashSeed(seed, type, play.id))).filter((q) => questionProblem(q) === null);
 }
 
 /** Every (play, type) pair this player can be quizzed on. */

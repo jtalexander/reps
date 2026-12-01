@@ -9,6 +9,7 @@ const MAX_STEP = 30;
 
 export const KIND_LABEL: Record<ActivityKind, string> = {
   home: "Study home",
+  prospect: "Development plan and workouts",
   lesson: "Lessons",
   study_set: "Study sets",
   practice: "Practice quizzes",
@@ -22,15 +23,19 @@ export const KIND_LABEL: Record<ActivityKind, string> = {
 };
 
 /** One beat from an open player page: start the visit, or add the seconds since the last beat. */
-export async function recordActivity(teamId: string, playerId: string, visit: string, kind: string, ref: string, seconds: number, database: Db = db) {
+export async function recordActivity(teamId: string, playerId: string, visit: string, kind: string, ref: string, seconds: number, database: Db = db, idle = false) {
   if (!UUID.test(visit) || !(ACTIVITY_KINDS as readonly string[]).includes(kind)) return;
-  const add = Math.max(0, Math.min(MAX_STEP, Math.round(seconds) || 0));
+  const step = Math.max(0, Math.min(MAX_STEP, Math.round(seconds) || 0));
+  // a beat is either time spent or time idle, never both
+  const add = idle ? 0 : step;
+  const addIdle = idle ? step : 0;
   await database
     .insert(playerActivity)
-    .values({ id: visit, teamId, playerId, kind: kind as ActivityKind, ref: ref.slice(0, 80), seconds: add })
+    .values({ id: visit, teamId, playerId, kind: kind as ActivityKind, ref: ref.slice(0, 80), seconds: add, idleSeconds: addIdle })
     .onConflictDoUpdate({
       target: playerActivity.id,
-      set: { seconds: sql`${playerActivity.seconds} + ${add}`, lastAt: new Date() },
+      // "last in" moves only when the player was actually there
+      set: { seconds: sql`${playerActivity.seconds} + ${add}`, idleSeconds: sql`${playerActivity.idleSeconds} + ${addIdle}`, ...(idle ? {} : { lastAt: new Date() }) },
       // a visit belongs to the player who started it
       setWhere: and(eq(playerActivity.teamId, teamId), eq(playerActivity.playerId, playerId)),
     });
@@ -44,6 +49,7 @@ export async function usageByPlayer(teamId: string, days: number, database: Db =
       playerId: playerActivity.playerId,
       kind: playerActivity.kind,
       seconds: sql<number>`sum(${playerActivity.seconds})::int`,
+      idleSeconds: sql<number>`sum(${playerActivity.idleSeconds})::int`,
       visits: sql<number>`count(*)::int`,
       lastAt: sql<Date>`max(${playerActivity.lastAt})`,
     })

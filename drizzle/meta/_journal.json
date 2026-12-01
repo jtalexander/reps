@@ -232,6 +232,41 @@
       "when": 1795879888237,
       "tag": "0032_coach_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795892736781,
+      "tag": "0033_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795893450802,
+      "tag": "0034_prospect",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795960016641,
+      "tag": "0035_coach_titles_invite_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795960818330,
+      "tag": "0036_idle_time_play_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796039830146,
+      "tag": "0037_shared_questions",
+      "breakpoints": true
     }
   ]
 }

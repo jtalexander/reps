@@ -13,9 +13,9 @@ export const PRODUCTS = ["install", "breakdown", "prospect"] as const;
 export type Product = (typeof PRODUCTS)[number];
 export const PRODUCT_LABEL: Record<Product, string> = { install: "Install", breakdown: "Breakdown", prospect: "Prospect" };
 /** Products that exist only as a name so far. */
-export const COMING_SOON: readonly Product[] = ["prospect"];
+export const COMING_SOON: readonly Product[] = [];
 
-export const PERMISSIONS = ["playbook.edit", "playbook.print", "results.view", "messages.reply", "scout.edit", "scout.print", "film.breakdown", "schedule.edit", "roster.manage", "team.manage"] as const;
+export const PERMISSIONS = ["playbook.edit", "playbook.print", "results.view", "messages.reply", "scout.edit", "scout.print", "film.breakdown", "prospect.edit", "prospect.publish", "schedule.edit", "roster.manage", "team.manage"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const PERMISSION_INFO: Record<Permission, { label: string; product: Product | "shared" }> = {
@@ -26,6 +26,8 @@ export const PERMISSION_INFO: Record<Permission, { label: string; product: Produ
   "scout.edit": { label: "Build opponent playbooks and scout installs", product: "breakdown" },
   "scout.print": { label: "Print scout cards", product: "breakdown" },
   "film.breakdown": { label: "Break down film", product: "breakdown" },
+  "prospect.edit": { label: "Change player profiles, development plans, workouts and camps", product: "prospect" },
+  "prospect.publish": { label: "Publish profiles, record consent and give trainers access", product: "prospect" },
   "schedule.edit": { label: "Change the schedule", product: "shared" },
   "roster.manage": { label: "Add and remove players", product: "shared" },
   "team.manage": { label: "Team settings, coaches and roles", product: "shared" },
@@ -38,7 +40,7 @@ export const ROLE_HELP: Record<Role, string> = {
   owner: "Everything, including coaches and roles.",
   admin: "Sets the team up and keeps it running: everything the head coach can do. For the person who handles the technology, coach or not.",
   coordinator: "Everything except team settings and roles.",
-  coach: "Works on the playbook, scout and film. Can't print or change the roster or schedule.",
+  coach: "Works on the playbook, scout, film and player development. Can't print, publish a player's profile, or change the roster or schedule.",
   viewer: "Can look, can't change or print anything.",
 };
 
@@ -48,7 +50,7 @@ export const STANDARD: Record<Role, readonly Permission[]> = {
   owner: ALL,
   admin: ALL,
   coordinator: ALL.filter((p) => p !== "team.manage"),
-  coach: ["playbook.edit", "results.view", "messages.reply", "scout.edit", "film.breakdown"],
+  coach: ["playbook.edit", "results.view", "messages.reply", "scout.edit", "film.breakdown", "prospect.edit"],
   viewer: [],
 };
 

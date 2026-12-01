@@ -1,3 +1,4 @@
+import { getAccess } from "@/shared/access/server";
 import Link from "next/link";
 import { FACET_LABEL, FACETS, facetOptions, filterFrom, filterQuery, filterSummary, fits, toggle, type Facet } from "@/domain/facets";
 import { playbookPlays, playbookViews } from "@/server/playbook";
@@ -15,7 +16,8 @@ const MAIN: Facet[] = ["formation", "personnel", "motion", "concept", "pressure"
  * view, and add what it finds to this week's install.
  */
 export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Record<string, string | string[] | undefined>; header: React.ReactNode }) {
-  const [rows, views] = await Promise.all([playbookPlays(teamId), playbookViews(teamId)]);
+  const [rows, views, access] = await Promise.all([playbookPlays(teamId), playbookViews(teamId), getAccess(teamId)]);
+  const canPrint = access.can("playbook.print");
   const filter = filterFrom(sp);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const n = Math.min(Math.max(Number(sp.n) || PAGE, PAGE), 600);
@@ -28,7 +30,9 @@ export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Re
   // a facet is worth offering when it splits the plays (or the coach already picked from it)
   const useful = (f: Facet) => options[f].length > 1 || (options[f][0] !== undefined && options[f][0].n < found.length) || (filter[f]?.length ?? 0) > 0;
   const shownFacets = FACETS.filter(useful);
-  const more = shownFacets.filter((f) => !MAIN.includes(f));
+  // offense or defense is picked at the top, not under More filters: drawn defensive calls were buried there
+  const sides = options.side.length > 1 || (filter.side?.length ?? 0) > 0;
+  const more = shownFacets.filter((f) => !MAIN.includes(f) && !(sides && f === "side"));
   const grid: GridRow[] = found.slice(0, n).map((r) => ({
     id: r.id,
     name: r.name,
@@ -78,6 +82,22 @@ export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Re
         </div>
       )}
 
+      {sides && (
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={FACET_LABEL.side}>
+          <Link href={href(filterQuery({ ...filter, side: [] }, q))} className={chip(!filter.side?.length)} aria-pressed={!filter.side?.length} scroll={false}>
+            All
+          </Link>
+          {[...options.side]
+            .sort((a, b) => (a.value === "offense" ? -1 : b.value === "offense" ? 1 : 0))
+            .map((o) => (
+              <Link key={o.value} href={href(filterQuery({ ...filter, side: o.on ? [] : [o.value] }, q))} className={chip(o.on)} aria-pressed={o.on} scroll={false}>
+                {o.label}
+                <span className={o.on ? "" : "text-muted"}>{o.n}</span>
+              </Link>
+            ))}
+        </div>
+      )}
+
       <form className="flex gap-2" action={`/t/${teamId}/plays`}>
         {FACETS.flatMap((f) => (filter[f] ?? []).map((v) => <input key={`${f}:${v}`} type="hidden" name={f} value={v} />))}
         <input className="input flex-1" name="q" defaultValue={q} placeholder="Find by name (e.g. 26 Power, Smash, Trips)" />
@@ -106,11 +126,16 @@ export async function PlaysView({ teamId, sp, header }: { teamId: string; sp: Re
           </Link>
         )}
         {any && !activeView && <SaveView teamId={teamId} query={query} />}
-        {found.length > 0 && (
-          <Link href={`/t/${teamId}/plays/print${query ? `?${query}` : ""}`} className="font-semibold underline">
-            Print {any ? "these" : "the playbook"}
-          </Link>
-        )}
+        {found.length > 0 &&
+          (canPrint ? (
+            <Link href={`/t/${teamId}/plays/print${query ? `?${query}` : ""}`} className="font-semibold underline">
+              Print {any ? "these" : "the playbook"}
+            </Link>
+          ) : (
+            <span className="cursor-not-allowed text-muted/60" title="Printing is turned off for your role. Ask your head coach." aria-disabled="true">
+              Print {any ? "these" : "the playbook"}
+            </span>
+          ))}
         {found.length > 0 && (
           <Link href={`/t/${teamId}/plays/wristband${query ? `?${query}` : ""}`} className="font-semibold underline">
             Wristband

@@ -1,7 +1,7 @@
 "use server";
 /** Coach actions for messages. Answering needs the messages permission; removing a message and the on/off switch need the head coach or an admin. All logged. */
 import { revalidatePath } from "next/cache";
-import { postAsCoach, removeMessage, setCoachGroups, setEmailPref, setMessaging, setThreadStatus } from "@/server/messages";
+import { postAsCoach, removeMessage, setCoachGroups, setEmailPref, setMessaging, setThreadShared, setThreadStatus } from "@/server/messages";
 import { audit } from "@/shared/access/audit";
 import { requirePermission } from "@/shared/access/server";
 
@@ -72,6 +72,18 @@ export async function setEmailPrefAction(teamId: string, email: boolean): Promis
     const { user } = await requirePermission(teamId, "messages.reply");
     await setEmailPref(teamId, user.id, email);
     fresh(teamId);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A coach stops (or starts) sharing a player's question with the rest of the team. */
+export async function threadSharedAction(teamId: string, threadId: string, shared: boolean): Promise<Result> {
+  try {
+    await requirePermission(teamId, "messages.reply", "messages.shared_changed", { threadId, shared });
+    await setThreadShared(teamId, threadId, shared);
+    revalidatePath(`/t/${teamId}/messages`, "layout");
     return { ok: true };
   } catch (err) {
     return fail(err);

@@ -213,7 +213,7 @@ export function MarkClient({ teamId, formations, opponents = [], strengthBy = "r
       <div className="flex min-w-0 flex-col gap-3">
         <div className="card flex flex-wrap items-center gap-3 p-3 text-sm">
           <label className="btn btn-outline min-h-9 cursor-pointer px-3 text-sm">
-            Open a picture or video
+            {media ? "Open a different video or picture" : "Open a picture or video"}
             <input type="file" accept="image/*,video/*" className="sr-only" onChange={(e) => openFile(e.target.files?.[0])} />
           </label>
           <span className="min-w-0 truncate text-muted">{media ? media.name : "Stays on this computer. Nothing is uploaded."}</span>
@@ -223,6 +223,23 @@ export function MarkClient({ teamId, formations, opponents = [], strengthBy = "r
             </button>
           )}
         </div>
+
+        {!media && (
+          <label
+            className="card flex min-h-64 cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed p-6 text-center hover:border-brand"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              openFile(e.dataTransfer.files?.[0]);
+            }}
+          >
+            <span className="text-2xl font-bold">Start here: choose your game video</span>
+            <span className="max-w-prose text-sm text-muted">Pick a video or a picture from this computer, or drag one onto this box. It plays right here so you can stop it before the snap. The file stays on your computer; nothing is uploaded.</span>
+            <span className="btn btn-primary min-h-11 px-5">Choose a video or picture</span>
+            <input type="file" accept="image/*,video/*" className="sr-only" onChange={(e) => openFile(e.target.files?.[0])} />
+            <span className="text-xs text-muted">Then: 1. stop just before the snap · 2. tap &ldquo;Mark this frame&rdquo; · 3. mark the field, the ball and the players</span>
+          </label>
+        )}
 
         {media && (
           <div className="relative overflow-hidden rounded border border-line bg-black">

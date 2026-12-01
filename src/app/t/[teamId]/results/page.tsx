@@ -18,6 +18,7 @@ export default async function Results({ params }: PageProps<"/t/[teamId]/results
   const ready = await gameReady(teamId);
   const sets = await setProgress(teamId);
   const usage = await usageByPlayer(teamId, 7);
+  const idleTime = (playerId: string) => usage.filter((u) => u.playerId === playerId).reduce((t, u) => t + (u.idleSeconds ?? 0), 0);
   const time = (playerId: string, kinds?: string[]) => usage.filter((u) => u.playerId === playerId && (!kinds || kinds.includes(u.kind))).reduce((t, u) => t + u.seconds, 0);
   const lastSeen = (playerId: string) => {
     const at = usage.filter((u) => u.playerId === playerId).map((u) => new Date(u.lastAt).getTime());
@@ -48,6 +49,7 @@ export default async function Results({ params }: PageProps<"/t/[teamId]/results
                 <th className="p-2 text-right">Quizzes and practice</th>
                 <th className="p-2 text-right">Plays and scout cards</th>
                 <th className="p-2 text-right">Film</th>
+                <th className="p-2 text-right">Idle</th>
                 <th className="p-2 text-right">Last in</th>
               </tr>
             </thead>
@@ -64,13 +66,14 @@ export default async function Results({ params }: PageProps<"/t/[teamId]/results
                   <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["quiz", "practice"]))}</td>
                   <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["plays", "scout"]))}</td>
                   <td className="p-2 text-right tabular-nums">{duration(time(p.playerId, ["film"]))}</td>
+                  <td className="p-2 text-right text-muted tabular-nums">{duration(idleTime(p.playerId))}</td>
                   <td className="p-2 text-right whitespace-nowrap text-muted">{lastSeen(p.playerId)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-1 text-xs text-muted">Counted only while a page is open in front of the player. Tap a name for that player&rsquo;s assigned sets: the grade, what was right, and what to review.</p>
+        <p className="mt-1 text-xs text-muted">Counted only while a page is open and the player is doing something; after two minutes with no activity the time goes under Idle and stays out of the totals. Tap a name for that player&rsquo;s assigned sets: the grade, what was right, and what to review.</p>
       </section>
 
       {ready && (

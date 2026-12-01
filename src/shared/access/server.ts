@@ -69,7 +69,8 @@ export const requireEditor = (teamId: string, action?: string) => requirePermiss
 /** For pages: send a coach whose school doesn't have the product to the page that says so. */
 export async function requireProduct(teamId: string, product: Product) {
   const access = await getAccess(teamId);
-  if (!access.products[product]) redirect(product === "breakdown" ? `/t/${teamId}/breakdown` : `/t/${teamId}`);
+  // each product's home page explains what the school is missing
+  if (!access.products[product]) redirect(product === "install" ? `/t/${teamId}` : `/t/${teamId}/${product}`);
   return access;
 }
 

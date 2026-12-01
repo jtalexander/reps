@@ -1,0 +1,233 @@
+/**
+ * Accounts for every RepWon product: one sign-in system for coaches, players
+ * and trainers. What an account can do comes from what it is linked to: a
+ * coach's seat on a team, a roster spot, or (Prospect) a trainer's grants.
+ *
+ * A player claims the roster spot a coach made for them: the join code gets
+ * them to the roster, they pick their name once, and from then on the spot is
+ * theirs alone. Coaches can take the account off a spot, or set a new password.
+ */
+import "server-only";
+import { randomInt } from "node:crypto";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { db, type Db } from "@/db";
+import { authAccounts, players, sessions, teams, users } from "@/db/schema";
+import { auth } from "@/lib/auth";
+import { emailConfigured, sendEmail } from "@/lib/email";
+import {
+  isEmailLogin,
+  looksLikeEmail,
+  normalizeEmail,
+  normalizeUsername,
+  passwordProblem,
+  placeholderEmail,
+  resetRecipient,
+  temporaryPassword,
+  usernameProblem,
+  type AccountKind,
+} from "./rules";
+
+export type Spot = { player: typeof players.$inferSelect; team: typeof teams.$inferSelect };
+
+/** Thrown with words that can be shown to the person as they are. */
+export class AccountError extends Error {}
+
+/** Every active roster spot this account holds, across teams. */
+export async function spotsForUser(userId: string, database: Db = db): Promise<Spot[]> {
+  return database
+    .select({ player: players, team: teams })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.userId, userId), eq(players.active, true)))
+    .orderBy(asc(teams.name));
+}
+
+export async function accountKind(userId: string, database: Db = db): Promise<AccountKind | null> {
+  const [row] = await database.select({ kind: users.kind }).from(users).where(eq(users.id, userId));
+  return row?.kind ?? null;
+}
+
+export async function usernameTaken(username: string, database: Db = db): Promise<boolean> {
+  const [row] = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, normalizeUsername(username)));
+  return Boolean(row);
+}
+
+/**
+ * Give a roster spot to an account, if nobody holds it. One statement, so two
+ * people tapping the same name at once can't both get it.
+ */
+export async function claimSpot(teamId: string, playerId: string, userId: string, database: Db = db): Promise<boolean> {
+  // an account holds at most one spot per team
+  const [mine] = await database
+    .select({ id: players.id })
+    .from(players)
+    .where(and(eq(players.teamId, teamId), eq(players.userId, userId)));
+  if (mine) return mine.id === playerId;
+  const rows = await database
+    .update(players)
+    .set({ userId })
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true), isNull(players.userId)))
+    .returning({ id: players.id });
+  return rows.length === 1;
+}
+
+export interface NewPlayerAccount {
+  teamId: string;
+  playerId: string;
+  username: string;
+  password: string;
+  guardianEmail: string;
+}
+
+/**
+ * A player's account, made the moment they claim their roster spot. The
+ * account's name is the roster name (first name and last initial); the only
+ * email kept is the parent or guardian's. Signs the player in when called
+ * from a request.
+ */
+export async function createPlayerAccount(input: NewPlayerAccount, database: Db = db): Promise<{ userId: string }> {
+  const problem = usernameProblem(input.username) ?? passwordProblem(input.password);
+  if (problem) throw new AccountError(problem);
+  if (!looksLikeEmail(input.guardianEmail)) throw new AccountError("Enter a parent or guardian's email address.");
+  const username = normalizeUsername(input.username);
+
+  const [spot] = await database
+    .select({ player: players, team: teams })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.teamId, input.teamId), eq(players.id, input.playerId), eq(players.active, true)));
+  if (!spot) throw new AccountError("That player isn't on the roster. Ask your coach.");
+  if (spot.player.userId) throw new AccountError("Someone already made an account for that name. If it's you, sign in. If it isn't, tell your coach.");
+  if (await usernameTaken(username, database)) throw new AccountError("That username is taken. Try another one.");
+
+  let userId: string;
+  try {
+    const res = await auth.api.signUpEmail({
+      body: { name: spot.player.name, email: placeholderEmail(username), password: input.password, username, displayUsername: input.username.trim() },
+    });
+    userId = res.user.id;
+  } catch (err) {
+    throw new AccountError(err instanceof Error && /username/i.test(err.message) ? "That username is taken. Try another one." : "We couldn't make that account. Try again.");
+  }
+  await database
+    .update(users)
+    .set({ kind: "player", guardianEmail: normalizeEmail(input.guardianEmail) })
+    .where(eq(users.id, userId));
+
+  if (!(await claimSpot(input.teamId, input.playerId, userId, database))) {
+    // someone else got the spot between the check and the claim: leave nothing behind
+    await database.delete(users).where(eq(users.id, userId));
+    throw new AccountError("Someone just made an account for that name. If it wasn't you, tell your coach.");
+  }
+
+  // tell the parent an account exists (nothing is sent until email is set up on the host)
+  await sendEmail({
+    to: normalizeEmail(input.guardianEmail),
+    subject: `${spot.player.name} joined ${spot.team.name} on RepWon`,
+    text: [
+      `${spot.player.name} made a RepWon account to study with ${spot.team.name}, and gave this address as their parent or guardian.`,
+      "",
+      "RepWon is where the team learns its playbook. We keep your child's name as the coach entered it, their username, and what they do in the app. We keep this email address so you can reset their password, and nothing else about you.",
+      "",
+      "If this wasn't your child, or you'd like the account removed, tell the team's coach: they can delete it and everything in it.",
+    ].join("\n"),
+  });
+  return { userId };
+}
+
+/** Take the account off a roster spot (the wrong kid claimed it, or a player left). Their answers stay with the spot. */
+export async function unlinkSpot(teamId: string, playerId: string, database: Db = db): Promise<string | null> {
+  const [row] = await database
+    .select({ userId: players.userId })
+    .from(players)
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (!row?.userId) return null;
+  await database
+    .update(players)
+    .set({ userId: null })
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await deleteAccountIfUnused(row.userId, database);
+  return row.userId;
+}
+
+/**
+ * A player account with no roster spot left has no reason to exist: delete
+ * it, so removing a player really removes everything about them. Coach and
+ * trainer accounts are never touched.
+ */
+export async function deleteAccountIfUnused(userId: string, database: Db = db): Promise<boolean> {
+  const [user] = await database.select({ kind: users.kind }).from(users).where(eq(users.id, userId));
+  if (user?.kind !== "player") return false;
+  const [left] = await database
+    .select({ n: sql<number>`count(*)::int` })
+    .from(players)
+    .where(eq(players.userId, userId));
+  if ((left?.n ?? 0) > 0) return false;
+  await database.delete(users).where(eq(users.id, userId));
+  return true;
+}
+
+/** The accounts on a team's roster, for the coach: who has claimed their spot. */
+export async function rosterAccounts(teamId: string, database: Db = db) {
+  const rows = await database
+    .select({ playerId: players.id, userId: users.id, username: users.displayUsername, guardianEmail: users.guardianEmail })
+    .from(players)
+    .innerJoin(users, eq(users.id, players.userId))
+    .where(eq(players.teamId, teamId));
+  return new Map(rows.map((r) => [r.playerId, r]));
+}
+
+async function setPassword(userId: string, password: string, database: Db) {
+  const ctx = await auth.$context;
+  const hash = await ctx.password.hash(password);
+  await database
+    .update(authAccounts)
+    .set({ password: hash })
+    .where(and(eq(authAccounts.userId, userId), eq(authAccounts.providerId, "credential")));
+  // signed out everywhere: whoever knew the old password is out
+  await database.delete(sessions).where(eq(sessions.userId, userId));
+}
+
+/**
+ * A coach sets a new password for the player on a roster spot and reads it to
+ * them. Only for the team's own players, and only for player accounts.
+ */
+export async function coachResetPassword(teamId: string, playerId: string, database: Db = db): Promise<string | null> {
+  const [row] = await database
+    .select({ userId: users.id, kind: users.kind })
+    .from(players)
+    .innerJoin(users, eq(users.id, players.userId))
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (!row || row.kind !== "player") return null;
+  const password = temporaryPassword(randomInt);
+  await setPassword(row.userId, password, database);
+  return password;
+}
+
+/**
+ * Start a password reset from what someone typed in the sign-in box. Always
+ * resolves the same way, so it can't be used to find out who has an account.
+ * A player's reset link goes to their parent or guardian.
+ */
+export async function requestReset(typed: string, database: Db = db): Promise<void> {
+  if (!emailConfigured()) return;
+  const login = typed.trim();
+  if (!login) return;
+  let email = normalizeEmail(login);
+  if (!isEmailLogin(login)) {
+    const [user] = await database
+      .select({ email: users.email, guardianEmail: users.guardianEmail })
+      .from(users)
+      .where(eq(users.username, normalizeUsername(login)));
+    if (!user || !resetRecipient(user)) return;
+    email = user.email;
+  }
+  try {
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset" } });
+  } catch (err) {
+    console.error("password reset request failed", err);
+  }
+}

@@ -13,7 +13,7 @@ export default async function ScoutCards() {
   const rows = (await hasProduct(me.team.id, "breakdown")) ? await scoutInstall(me.team.id) : [];
   const groups = [...new Set(rows.map((r) => `${r.opponent} ${r.season}`))];
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-5 px-4 py-6">
       <Usage kind="scout" />
       <header>
         <Link href="/study" className="text-sm text-muted underline">
@@ -26,6 +26,7 @@ export default async function ScoutCards() {
       {groups.map((g) => (
         <section key={g} className="flex flex-col gap-3">
           <h2 className="text-2xl">{g}</h2>
+          <div className="grid gap-3 lg:grid-cols-2">
           {rows
             .filter((r) => `${r.opponent} ${r.season}` === g)
             .map((r) => (
@@ -37,6 +38,7 @@ export default async function ScoutCards() {
                 <PlaySvg data={r.play.data} fit className="block w-full" />
               </article>
             ))}
+          </div>
         </section>
       ))}
     </main>

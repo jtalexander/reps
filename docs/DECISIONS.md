@@ -5,8 +5,13 @@ Rulings made while building v1 (2026-11-17). Source brief: Jeremy's "Football Pl
 ## Product
 
 - **Standalone app, not part of Chalk.** Jeremy, 2026-11-17: "separate from Chalk. We may add it in later." No shared code or database. Low-level PDF rendering ideas were borrowed; nothing imports Chalk. The Hawks and Spartans PDFs in `../chalk/reference/` are used as test fixtures only.
-- **Players join with team code + name, no account** (Jeremy's pick). A signed httpOnly cookie names the player; resetting the team code bumps `join_code_version` and signs everyone out. Nothing is collected from players beyond first name, last initial, jersey and positions, which the coach enters.
-- **Coaches sign in with email + password** (Better Auth). Magic links and Google can be added when an email provider / OAuth client exists.
+- **Everyone has an account** (Jeremy, 2026-11-28; replaces "players join with team code + name, no account"). One sign-in system (Better Auth `users`) for coaches, players and trainers across Install, Breakdown and Prospect; what an account can do comes from what it is linked to (`team_coaches`, a roster spot via `players.user_id`, later a trainer's grants). Code in `src/shared/accounts/`.
+  - **Players sign in with a username and password and give a parent or guardian's email, never their own** (Jeremy's pick). Youth teams include kids under 13, and collecting a child's own email needs verifiable parental consent (COPPA). The account's `email` column holds a placeholder at `players.repwon.invalid` that nothing can be delivered to. The guardian is told when the account is made and receives password resets.
+  - **A player claims the roster spot the coach made.** The join code gets them to the roster; they tap their name once and make the account. A claimed name can't be picked by anyone else. A coach with `roster.manage` can take the account off a spot (the wrong kid claimed it) or set a new password and read it out. One account can hold a spot on several teams, one per team.
+  - **Hard switch** (Jeremy's pick): the old join cookie stopped working when accounts shipped. Every player makes an account before using anything, Install included.
+  - **Player accounts can't coach.** `users.kind = 'player'` is set only by the server; `requireUser` sends a player to Study and `joinAsCoach` refuses them. Deleting a player deletes the account once it holds no other roster spot.
+  - Resetting the join code no longer signs players out (`join_code_version` is unused); it only stops new players using the old code. Access is taken away on the Roster.
+- **Coaches sign in with email + password** (Better Auth). Password reset by emailed link (`/forgot`, `/reset`) works once `RESEND_API_KEY` and `EMAIL_FROM` are set. Magic links and Google can be added when an OAuth client exists.
 - **Working name "Reps".** Change it in `src/app/layout.tsx` and `src/lib/auth.ts`.
 
 ## The play model
@@ -40,6 +45,23 @@ Rulings made while building v1 (2026-11-17). Source brief: Jeremy's "Football Pl
 - Spaced repetition: Leitner boxes per (player, play, quiz type), intervals 0/1/2/4/8/16 days; a miss comes back in 10 minutes.
 - Flip: when the team allows it, ~30% of assignment/presnap diagrams are mirrored and the prompt says "(flipped)". Formation ID is never flipped (names often encode the side).
 - Speed round: assignment questions, no diagram, 5 s (8 s youth); a timeout counts as a miss.
+
+## Prospect (player profiles, development, recruiting visibility)
+
+Jeremy's brief, 2026-11-28. Prospect is its own module (`src/prospect/`, tables `prospect_*`) sharing teams, the roster, accounts and roles with Install and Breakdown. It imports only `@/shared` and itself (ESLint enforces it); Install never imports Prospect.
+
+- **Nothing is public by default.** A profile is public only when the team's public page is on, the player is on the roster, a parent or guardian's consent is on record and not withdrawn, and a coach published it. Each group (measurables, quiz grades, highlights) then has its own switch. `src/prospect/publish.ts` is the one place that decides, and every public read goes through it, so a flag set by mistake still shows nothing without consent.
+- **The public shape has no field for contact details, a date of birth or an address**, and Prospect stores none of them. Recruiters reach a player through the coaching staff.
+- **Consent is recorded two ways**, both with who and when: the guardian gives it themselves through a private link (`/consent/[token]`), or a coach records that they hold a signed form. Rows in `prospect_consents` are kept, not overwritten. Withdrawing (by a coach, or by the guardian through the same link) takes the profile down in the same transaction. The guardian email on a player's account is not verified, so the link is also shown to the coach to send by hand.
+- **Full names live only on the Prospect profile** (`display_name`). The roster keeps first name and last initial.
+- **Public pages** are `/p/[slug]` (the team's players page) and `/p/[slug]/[token]` (one player; the token is unguessable). They are themed with the school's two colors by overriding the app's CSS variables (`src/prospect/theme.ts`, text colors chosen for contrast), may be embedded anywhere (`frame-ancestors *`: there is nothing to click-jack), and always ask search engines not to index them.
+- **Measurables are data.** `prospect_metrics` rows per team, seeded from a preset per sport (`src/prospect/metrics.ts`); a team can add or retire its own. Positions are already free text on the roster; concepts come from the Football basics library. Nothing football-specific is a constant in Prospect's logic.
+- **Every number carries who reported it** (`player`, `staff`, `trainer`) and, when a trainer measured it, who verified it and when. Self-reported numbers may be shown, always labeled. Results can be deleted with their workout but not edited, so a verification can never outlive the number it was given to.
+- **Trainers are never coaches.** A grant (`prospect_trainer_grants`) gives one account access to one player's strength and/or speed data, with separate rights to log and to verify, an optional end date, and a one-use invite link. Every trainer action looks the grant up by its id and the signed-in account, then checks the category of the data.
+- **Quiz grades come from Install through `src/shared/grades`**: "playbook" is play quizzes plus lessons on the team's own topics; "concepts" is the shared library (`topics.library_key`). A grade is shown only after 10 answered questions.
+- **Highlights are links to hudl.com only.** Nothing is fetched or embedded.
+- **Staff permissions:** `prospect.edit` (profiles, plans, workouts, highlights, camps, measurables; assistants have it) and `prospect.publish` (consent, publishing, the public page, trainers; coordinators and above).
+- Not built: profile photos, a guardian account, a recruiter contact form, Hudl API, indexing public pages, editing a plan after it is written (pause, delete and rewrite).
 
 ## Not built yet
 

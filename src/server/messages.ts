@@ -17,13 +17,15 @@ import { db, type Db } from "@/db";
 import { coachNotify, coachPositions, messageReads, messages, messageThreads, teamMessaging } from "@/db/messages-schema";
 import { players, plays, teamCoaches, users } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
+import { COORDINATOR_PICKS, recipientsFor, type RoutedThread, type RoutingCoach, type ToRole } from "@/domain/message-routing";
 import { POSITION_GROUPS } from "@/domain/positions";
 import { sendEmail, type Email } from "@/lib/email";
 import { asRole, can, type Overrides } from "@/shared/access/permissions";
+import { roleOverrides } from "@/shared/access/server";
 
 export type Thread = typeof messageThreads.$inferSelect;
 export type Message = typeof messages.$inferSelect;
-export type ToRole = "position_coach" | "coordinator" | "head_coach";
+export type { ToRole } from "@/domain/message-routing";
 export type AboutKind = "general" | "topic" | "play";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -43,6 +45,10 @@ export const GROUP_LABEL: Record<string, string> = {
   DB: "Defensive backs",
   SP: "Specialists",
 };
+export { COORDINATOR_PICKS, coordinatorFor } from "@/domain/message-routing";
+export const COORDINATOR_LABEL: Record<string, string> = { OC: "Offensive Coordinator", DC: "Defensive Coordinator" };
+/** Every label a coach can tick. */
+export const PICK_LABEL: Record<string, string> = { ...GROUP_LABEL, ...COORDINATOR_LABEL };
 export const TO_LABEL: Record<ToRole, string> = { position_coach: "Position coach", coordinator: "Coordinator", head_coach: "Head coach" };
 
 /** The position groups a player's positions fall in. */
@@ -79,7 +85,7 @@ export async function coachGroups(teamId: string, database: Db = db): Promise<Re
 }
 
 export async function setCoachGroups(teamId: string, userId: string, groups: string[], database: Db = db) {
-  const keep = [...new Set(groups.filter((g) => GROUPS.includes(g)))];
+  const keep = [...new Set(groups.filter((g) => GROUPS.includes(g) || (COORDINATOR_PICKS as readonly string[]).includes(g)))];
   await database.transaction(async (tx) => {
     await tx.delete(coachPositions).where(and(eq(coachPositions.teamId, teamId), eq(coachPositions.userId, userId)));
     if (keep.length) await tx.insert(coachPositions).values(keep.map((positionGroup) => ({ teamId, userId, positionGroup })));
@@ -127,7 +133,14 @@ export interface PlayerRef {
   positions: string[];
 }
 
+/** Whether a player may read a thread: his own questions, his position groups' threads, and questions a teammate chose to share. */
 function playerMaySee(thread: Thread, player: PlayerRef): boolean {
+  if (thread.kind === "question") return thread.playerId === player.id || thread.shared;
+  return groupsOf(player.positions).includes(thread.positionGroup);
+}
+
+/** Whether a player may write in a thread. A shared question is read-only for everyone but the player who asked it. */
+function playerMayWrite(thread: Thread, player: PlayerRef): boolean {
   if (thread.kind === "question") return thread.playerId === player.id;
   return groupsOf(player.positions).includes(thread.positionGroup);
 }
@@ -138,11 +151,12 @@ export async function playerThreads(teamId: string, player: PlayerRef, database:
   await ensurePositionThreads(teamId, groups, database);
   const rows = (await database.select().from(messageThreads).where(eq(messageThreads.teamId, teamId)).orderBy(desc(messageThreads.lastMessageAt))).filter((t) => playerMaySee(t, player));
   const unread = await unreadCounts(teamId, playerKey(player.id), rows.map((t) => t.id), database);
-  return rows.map((t) => ({ thread: t, unread: unread.get(t.id) ?? 0 }));
+  return rows.map((t) => ({ thread: t, unread: unread.get(t.id) ?? 0, mine: t.kind !== "question" || t.playerId === player.id }));
 }
 
 export async function playerUnread(teamId: string, player: PlayerRef, database: Db = db): Promise<number> {
-  return (await playerThreads(teamId, player, database)).reduce((n, t) => n + t.unread, 0);
+  // a teammate's shared question is there to read, not something waiting on this player
+  return (await playerThreads(teamId, player, database)).filter((t) => t.mine).reduce((n, t) => n + t.unread, 0);
 }
 
 async function throttle(teamId: string, playerId: string, database: Db) {
@@ -163,7 +177,7 @@ export async function aboutChoices(teamId: string, database: Db = db) {
 }
 
 /** A player asks the staff a question. */
-export async function startQuestion(teamId: string, player: PlayerRef, input: { to: string; aboutKind: string; aboutId: string | null; body: string }, database: Db = db): Promise<string> {
+export async function startQuestion(teamId: string, player: PlayerRef, input: { to: string; aboutKind: string; aboutId: string | null; body: string; shared?: boolean }, database: Db = db): Promise<string> {
   if (!(await messagingOn(teamId, database))) throw new Error("Messages are turned off for your team.");
   const body = clean(input.body);
   if (!body) throw new Error("Type your question.");
@@ -186,7 +200,7 @@ export async function startQuestion(teamId: string, player: PlayerRef, input: { 
   return database.transaction(async (tx) => {
     const [thread] = await tx
       .insert(messageThreads)
-      .values({ teamId, kind: "question", positionGroup: groupsOf(player.positions)[0] ?? "", playerId: player.id, toRole: to, aboutKind, aboutId, aboutLabel, subject })
+      .values({ teamId, kind: "question", positionGroup: groupsOf(player.positions)[0] ?? "", playerId: player.id, toRole: to, aboutKind, aboutId, aboutLabel, subject, shared: input.shared === true })
       .returning({ id: messageThreads.id });
     await tx.insert(messages).values({ teamId, threadId: thread!.id, authorPlayerId: player.id, authorName: player.name, fromCoach: false, body });
     return thread!.id;
@@ -205,13 +219,23 @@ export async function threadForPlayer(teamId: string, player: PlayerRef, threadI
   if (!thread || !playerMaySee(thread, player)) return null;
   const rows = await database.select().from(messages).where(and(eq(messages.teamId, teamId), eq(messages.threadId, thread.id))).orderBy(asc(messages.createdAt));
   await markRead(teamId, thread.id, playerKey(player.id), database);
-  return { thread, messages: rows.map((m) => ({ id: m.id, author: m.authorName, fromCoach: m.fromCoach, mine: m.authorPlayerId === player.id, at: m.createdAt, removed: !!m.removedAt, body: m.removedAt ? "" : m.body })) };
+  return { thread, canWrite: playerMayWrite(thread, player), messages: rows.map((m) => ({ id: m.id, author: m.authorName, fromCoach: m.fromCoach, mine: m.authorPlayerId === player.id, at: m.createdAt, removed: !!m.removedAt, body: m.removedAt ? "" : m.body })) };
+}
+
+/** Stop (or start) sharing a question with the team. For a coach, or the player who asked. */
+export async function setThreadShared(teamId: string, threadId: string, shared: boolean, database: Db = db) {
+  if (!UUID.test(threadId)) return;
+  await database
+    .update(messageThreads)
+    .set({ shared })
+    .where(and(eq(messageThreads.teamId, teamId), eq(messageThreads.id, threadId), eq(messageThreads.kind, "question")));
 }
 
 export async function postAsPlayer(teamId: string, player: PlayerRef, threadId: string, text: string, database: Db = db) {
   if (!(await messagingOn(teamId, database))) throw new Error("Messages are turned off for your team.");
   const thread = await getThread(teamId, threadId, database);
   if (!thread || !playerMaySee(thread, player)) throw new Error("Thread not found.");
+  if (!playerMayWrite(thread, player)) throw new Error("Only the player who asked can add to this question. Ask your own to follow up.");
   const body = clean(text);
   if (!body) throw new Error("Type a message.");
   await throttle(teamId, player.id, database);
@@ -229,21 +253,32 @@ export interface CoachRef {
   role: string;
 }
 
-/** Whether a question was sent to this coach. Everyone on staff can read it either way. */
-function forCoach(thread: Thread, coach: CoachRef, myGroups: string[], coveredGroups: Set<string>): boolean {
-  if (thread.kind !== "question") return myGroups.includes(thread.positionGroup);
-  if (thread.toRole === "head_coach") return coach.role === "owner";
-  if (thread.toRole === "coordinator") return coach.role === "coordinator";
-  // to the position coach: the coach of that group, or the head coach when nobody has that group
-  return myGroups.includes(thread.positionGroup) || (!coveredGroups.has(thread.positionGroup) && coach.role === "owner");
+/**
+ * The coaches who answer messages on this team, with what each ticked under
+ * "What you coach": the staff a thread can be sent to (src/domain/message-routing.ts).
+ */
+export async function routingStaff(teamId: string, database: Db = db, overrides?: Overrides): Promise<Array<RoutingCoach & { name: string; email: string }>> {
+  const [coaches, groups, ov] = await Promise.all([
+    database
+      .select({ userId: users.id, name: users.name, email: users.email, role: teamCoaches.role })
+      .from(teamCoaches)
+      .innerJoin(users, eq(users.id, teamCoaches.userId))
+      .where(eq(teamCoaches.teamId, teamId))
+      .orderBy(asc(users.name)),
+    coachGroups(teamId, database),
+    overrides ? Promise.resolve(overrides) : roleOverrides(teamId, database),
+  ]);
+  return coaches.filter((c) => can(asRole(c.role), "messages.reply", ov)).map((c) => ({ ...c, groups: groups[c.userId] ?? [] }));
 }
 
-/** Every thread on the team for a coach, with whether it is his to answer and what is unread. */
+/** Whether a thread is sent to this coach: it lands in his For you list and inbox email. */
+export function forCoach(thread: RoutedThread, coachId: string, staff: RoutingCoach[]): boolean {
+  return recipientsFor(thread, staff).has(coachId);
+}
+
 export async function coachInbox(teamId: string, coach: CoachRef, database: Db = db) {
   await ensurePositionThreads(teamId, GROUPS, database);
-  const groups = await coachGroups(teamId, database);
-  const mine = groups[coach.id] ?? [];
-  const covered = new Set(Object.values(groups).flat());
+  const staff = await routingStaff(teamId, database);
   const rows = await database
     .select({ thread: messageThreads, player: players.name })
     .from(messageThreads)
@@ -257,7 +292,7 @@ export async function coachInbox(teamId: string, coach: CoachRef, database: Db =
     .where(eq(messages.teamId, teamId))
     .groupBy(messages.threadId);
   const size = new Map(counts.map((c) => [c.threadId, c.n]));
-  return rows.map((r) => ({ thread: r.thread, player: r.player, forYou: forCoach(r.thread, coach, mine, covered), unread: unread.get(r.thread.id) ?? 0, messages: size.get(r.thread.id) ?? 0 }));
+  return rows.map((r) => ({ thread: r.thread, player: r.player, forYou: forCoach(r.thread, coach.id, staff), unread: unread.get(r.thread.id) ?? 0, messages: size.get(r.thread.id) ?? 0 }));
 }
 
 export async function coachUnread(teamId: string, coach: CoachRef, database: Db = db): Promise<number> {
@@ -312,14 +347,15 @@ export async function staffGroups(teamId: string, database: Db = db) {
   return coaches.map((c) => ({ ...c, groups: groups[c.userId] ?? [] }));
 }
 
-/** Names of the coaches a "to" choice reaches, so a player knows who will see it first. */
+/** Names of the coaches each "to" choice reaches, by the same rule that sends it, so a player knows who will get it. */
 export async function whoAnswers(teamId: string, player: PlayerRef, database: Db = db): Promise<Record<ToRole, string>> {
-  const staff = await staffGroups(teamId, database);
-  const mine = groupsOf(player.positions);
-  const names = (rows: typeof staff) => rows.map((c) => c.name).join(", ");
-  const head = staff.filter((c) => c.role === "owner");
-  const position = staff.filter((c) => c.groups.some((g) => mine.includes(g)));
-  return { position_coach: names(position.length ? position : head), coordinator: names(staff.filter((c) => c.role === "coordinator")), head_coach: names(head) };
+  const staff = await routingStaff(teamId, database);
+  const group = groupsOf(player.positions)[0] ?? "";
+  const names = (to: ToRole) => {
+    const ids = recipientsFor({ kind: "question", positionGroup: group, toRole: to }, staff);
+    return staff.filter((c) => ids.has(c.userId)).map((c) => c.name).join(", ");
+  };
+  return { position_coach: names("position_coach"), coordinator: names("coordinator"), head_coach: names("head_coach") };
 }
 
 // ---------- email to coaches ----------
@@ -346,13 +382,9 @@ export async function setEmailPref(teamId: string, userId: string, email: boolea
 export async function coachEmailsFor(teamId: string, threadId: string, origin: string, overrides: Overrides, database: Db = db): Promise<Email[]> {
   const thread = await getThread(teamId, threadId, database);
   if (!thread) return [];
-  const staff = await database
-    .select({ id: users.id, name: users.name, email: users.email, role: teamCoaches.role })
-    .from(teamCoaches)
-    .innerJoin(users, eq(users.id, teamCoaches.userId))
-    .where(eq(teamCoaches.teamId, teamId));
-  const [groups, prefs, reads, fromPlayers] = await Promise.all([
-    coachGroups(teamId, database),
+  const staff = await routingStaff(teamId, database, overrides);
+  const sentTo = recipientsFor(thread, staff);
+  const [prefs, reads, fromPlayers] = await Promise.all([
     database.select().from(coachNotify).where(eq(coachNotify.teamId, teamId)),
     database.select().from(messageReads).where(eq(messageReads.threadId, thread.id)),
     database
@@ -363,15 +395,13 @@ export async function coachEmailsFor(teamId: string, threadId: string, origin: s
   ]);
   const newest = fromPlayers[0];
   if (!newest) return [];
-  const covered = new Set(Object.values(groups).flat());
   const what = thread.kind === "position" ? `wrote in the ${GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup} thread` : thread.aboutLabel ? `asked you about ${thread.aboutLabel}` : "sent you a question";
   const out: Email[] = [];
   for (const c of staff) {
-    if (!can(asRole(c.role), "messages.reply", overrides)) continue;
-    if (!forCoach(thread, { id: c.id, name: c.name, role: c.role }, groups[c.id] ?? [], covered)) continue;
-    if (prefs.find((p) => p.userId === c.id)?.email === false) continue;
+    if (!sentTo.has(c.userId)) continue;
+    if (prefs.find((p) => p.userId === c.userId)?.email === false) continue;
     // already something from a player he hasn't opened: he has been told
-    const readAt = reads.find((r) => r.reader === userKey(c.id))?.readAt ?? null;
+    const readAt = reads.find((r) => r.reader === userKey(c.userId))?.readAt ?? null;
     const unreadBefore = fromPlayers.slice(1).some((m) => !readAt || m.at > readAt);
     if (unreadBefore) continue;
     out.push({

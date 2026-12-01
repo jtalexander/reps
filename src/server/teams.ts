@@ -7,20 +7,23 @@ import { db, type Db } from "@/db";
 import { teamCoaches, teams } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import type { Level } from "@/domain/readiness";
+import { ACCOUNT_KINDS, type AccountKind } from "@/shared/accounts/rules";
 
 export type Team = typeof teams.$inferSelect;
-export type SessionUser = { id: string; name: string; email: string };
+export type SessionUser = { id: string; name: string; email: string; kind: AccountKind };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  const { id, name, email } = session.user;
-  return { id, name, email };
+  const { id, name, email, kind } = session.user;
+  return { id, name, email, kind: (ACCOUNT_KINDS as readonly string[]).includes(kind ?? "") ? (kind as AccountKind) : "staff" };
 }
 
+/** A signed-in coach, trainer or RepWon admin. Player accounts belong to minors and never reach coach pages. */
 export async function requireUser(next = "/coach"): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
+  if (user.kind === "player") redirect("/study");
   return user;
 }
 

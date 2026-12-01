@@ -1,3 +1,4 @@
+import { CoachTitleForm } from "./coach-title";
 import { LEVELS, LEVEL_LABEL } from "@/domain/readiness";
 import { term, TermsSchema } from "@/domain/terms";
 import { COMMON_TREE, TREE_NUMBERS, treeFromPlaybook } from "@/domain/route-tree";
@@ -6,11 +7,13 @@ import { SubmitButton } from "@/components/submit-button";
 import { requireCoach } from "@/server/teams";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { listCoaches } from "@/server/coaches";
+import { asInviteRole, INVITE_ROLES, listCoaches } from "@/server/coaches";
+import { asRole, ROLE_HELP, ROLE_LABEL } from "@/shared/access/permissions";
 import { playerDataCounts } from "@/server/player-data";
 import {
   deleteAllPlayersAction,
   newCoachInviteAction,
+  setCoachTitleAction,
   removeCoachAction,
   resetJoinCodeAction,
   saveRouteTreeAction,
@@ -20,6 +23,21 @@ import {
 import { TermsEditor } from "./terms-editor";
 
 export const metadata = { title: "Settings" };
+
+function InviteRole({ value }: { value: (typeof INVITE_ROLES)[number] }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="label">They join as</span>
+      <select name="role" defaultValue={value} className="input h-11">
+        {INVITE_ROLES.map((r) => (
+          <option key={r} value={r}>
+            {ROLE_LABEL[r]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export default async function Settings({ params, searchParams }: PageProps<"/t/[teamId]/settings">) {
   const { teamId } = await params;
@@ -36,13 +54,14 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
   const inviteUrl = team.coachInviteCode ? `${site}/coach/join/${team.coachInviteCode}` : null;
+  const inviteRole = asInviteRole(team.coachInviteRole);
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-4xl">Settings</h1>
       <section className="card flex flex-col gap-2 p-4">
         <h2 className="font-semibold">Join code</h2>
         <p className="font-mono text-3xl font-bold tracking-[0.3em]">{team.joinCode}</p>
-        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it signs every player out; they rejoin with the new code.</p>
+        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it stops the old code from working for new players. Players who already made their account stay signed in; to take a player&apos;s access away, use the Roster.</p>
         <form action={resetJoinCodeAction.bind(null, teamId)}>
           <button className="btn btn-ghost">Reset code</button>
         </form>
@@ -89,17 +108,29 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
       <section className="card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Coaches</h2>
-          <a href={`/t/${teamId}/settings/access`} className="text-sm underline">
-            Roles and what each can do
-          </a>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <a href={`/t/${teamId}/settings/access`} className="text-sm underline">
+              Roles and what each can do
+            </a>
+            {owner && (
+              <a href={`/t/${teamId}/settings/audit`} className="text-sm underline">
+                Activity log: who did what
+              </a>
+            )}
+          </span>
         </div>
         <ul className="flex flex-col gap-1 text-sm">
           {coaches.map((c) => (
             <li key={c.userId} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-1.5">
               <span>
-                <b>{c.name}</b> <span className="text-muted">{c.email}</span> {c.role === "owner" && <span className="text-xs text-muted">· head coach</span>}
+                <b>{c.name}</b> <span className="text-muted">{c.email}</span>
                 {c.userId === user.id && <span className="text-xs text-muted"> · you</span>}
+                <span className="block text-muted">
+                  {ROLE_LABEL[asRole(c.role)]}
+                  {c.title ? ` · ${c.title}` : ""}
+                </span>
               </span>
+              {owner && <CoachTitleForm name={c.name} title={c.title} save={setCoachTitleAction.bind(null, teamId, c.userId)} />}
               {owner && c.role !== "owner" && (
                 <form action={removeCoachAction.bind(null, teamId, c.userId)}>
                   <button className="text-sm text-muted underline">Remove</button>
@@ -108,17 +139,26 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
             </li>
           ))}
         </ul>
+        <p className="text-xs text-muted">
+          A title is only a label: what the coach is called on your staff. It doesn&apos;t change what they can do. To change that, use{" "}
+          <a href={`/t/${teamId}/settings/access`} className="underline">
+            Roles and what each can do
+          </a>
+          .
+        </p>
         {owner ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted">
-              Add assistant coaches: send them this link. They sign in or make an account, and they&apos;re on the team with everything you can do except manage coaches
-              and delete all player data.
-            </p>
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <h3 className="text-sm font-semibold">Invite a coach</h3>
+            <p className="text-sm text-muted">Pick the role the link gives, then send the link. Whoever opens it signs in or makes an account and joins with that role. Make a new link to invite someone with a different role.</p>
             {inviteUrl ? (
               <>
+                <p className="text-sm">
+                  This link adds a coach as <b>{ROLE_LABEL[inviteRole]}</b>: {ROLE_HELP[inviteRole]}
+                </p>
                 <p className="border border-line bg-card px-3 py-2 font-mono text-sm break-all select-all">{inviteUrl}</p>
-                <div className="flex flex-wrap gap-3">
-                  <form action={newCoachInviteAction.bind(null, teamId)}>
+                <div className="flex flex-wrap items-end gap-3">
+                  <form action={newCoachInviteAction.bind(null, teamId)} className="flex flex-wrap items-end gap-2">
+                    <InviteRole value={inviteRole} />
                     <button className="text-sm underline">Make a new link (the old one stops working)</button>
                   </form>
                   <form action={stopCoachInviteAction.bind(null, teamId)}>
@@ -127,7 +167,8 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
                 </div>
               </>
             ) : (
-              <form action={newCoachInviteAction.bind(null, teamId)}>
+              <form action={newCoachInviteAction.bind(null, teamId)} className="flex flex-wrap items-end gap-3">
+                <InviteRole value="coach" />
                 <button className="btn btn-outline">Make an invite link</button>
               </form>
             )}

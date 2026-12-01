@@ -9,6 +9,16 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/t/**": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
   },
+  // A team's public player pages are made to be embedded in the program's own
+  // website, and are kept out of search engines: players are found through the
+  // program's link, not by searching a minor's name.
+  async headers() {
+    return [
+      { source: "/p/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/consent/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/trainer/join/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
+  },
   experimental: { serverActions: { bodySizeLimit: "60mb" } },
   turbopack: {
     rules: {

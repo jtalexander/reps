@@ -21,13 +21,14 @@ export function AskForm({ who, topics, plays, about = "general" }: AskChoices) {
   const [to, setTo] = useState<"position_coach" | "coordinator" | "head_coach">("position_coach");
   const [subject, setSubject] = useState(about);
   const [body, setBody] = useState("");
+  const [shared, setShared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const send = async () => {
     setBusy(true);
     setMsg(null);
     const [aboutKind, aboutId] = subject.includes(":") ? subject.split(":") : ["general", null];
-    const r = await safeCall(() => askCoachAction({ to, aboutKind: aboutKind!, aboutId: aboutId ?? null, body }), "Sending");
+    const r = await safeCall(() => askCoachAction({ to, aboutKind: aboutKind!, aboutId: aboutId ?? null, body, shared }), "Sending");
     setBusy(false);
     if (!r.ok) return setMsg(r.error);
     router.push(`/study/messages/${r.threadId}`);
@@ -70,6 +71,13 @@ export function AskForm({ who, topics, plays, about = "general" }: AskChoices) {
         <span className="text-muted">Your question</span>
         <textarea className="input min-h-28" maxLength={MAX} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-0.5 size-5" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+        <span>
+          <b>Let my teammates see this question and the answer</b>
+          <span className="block text-muted">If you&rsquo;re wondering, someone else probably is too. They can read it; only you and the coaches can write in it.</span>
+        </span>
+      </label>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary min-h-11 px-4" disabled={busy || !body.trim()} onClick={send}>
           Send
@@ -80,7 +88,7 @@ export function AskForm({ who, topics, plays, about = "general" }: AskChoices) {
           </span>
         )}
       </div>
-      <p className="text-xs text-muted">Your whole coaching staff can read what you send, not only the coach you pick.</p>
+      <p className="text-xs text-muted">It goes to the coach you pick and the head coach, so two coaches always see it. Other coaches on the staff can read it, but aren&rsquo;t sent it.</p>
     </div>
   );
 }

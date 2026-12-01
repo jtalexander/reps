@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCoverage, blankDefense, callName, coverageOf, defJobText, defLine, frontLineup, frontOf } from "@/domain/defense-play";
+import { applyCoverage, blankDefense, callName, coverageOf, defJobText, defLine, frontLineup, frontOf, zoneBubble } from "@/domain/defense-play";
 import { customLook, lookLabel, looksFromText, readLooks, setLook, suggestLooks } from "@/domain/matchups";
 import { emptyPlay, flipPlay, type PlayData, type Player } from "@/domain/play";
 import { candidates, questionsFor, type QuizPlay } from "@/domain/quiz";
@@ -81,6 +81,18 @@ describe("defensive calls", () => {
     for (const x of c3) expect(defLine(x, { vs: offense2x2 })?.pts.length).toBeGreaterThanOrEqual(2);
     // a defender with no job draws nothing
     expect(defLine(frontLineup("4-3")[5]!, { vs: offense2x2 })).toBeNull();
+    // a hand-drawn line keeps the ending the coach picked: arrow, T or none, solid or dotted
+    const lc = c3.find((x) => x.id === "LC")!;
+    const drawn = { ...lc, path: [[0, 0] as [number, number], [0, 8] as [number, number]] };
+    expect(defLine({ ...drawn, line: { style: "solid", end: "t" } }, { vs: offense2x2 })).toMatchObject({ end: "t", style: "dashed" });
+    expect(defLine({ ...drawn, line: { style: "dotted", end: "arrow" } }, { vs: offense2x2 })).toMatchObject({ end: "arrow", style: "dotted" });
+    // drawn before the choice existed: the old look
+    expect(defLine({ ...drawn, line: null }, { vs: offense2x2 })).toMatchObject({ end: "arrow" });
+    // a coverage pick clears hand-drawn lines and their look
+    expect(applyCoverage([{ ...drawn, line: { style: "dotted", end: "none" } }], "cover_3", offense2x2)[0]!.line).toBeNull();
+    // a zone's bubble sits where the drop ends; deep zones are wider than underneath ones
+    expect(zoneBubble("deep_third", [-12, 16])).toMatchObject({ x: -12, y: 16, label: "Deep third" });
+    expect(zoneBubble("deep_third", [0, 0]).rx).toBeGreaterThan(zoneBubble("hook", [0, 0]).rx);
     // flipping a call flips the offense it's drawn against too
     const flipped = flipPlay(blankDefense(offense2x2));
     expect(flipped.vs!.find((x) => x.id === "X")!.x).toBe(14);

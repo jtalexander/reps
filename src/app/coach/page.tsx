@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { LEVELS, LEVEL_LABEL, type Level } from "@/domain/readiness";
 import { isAdmin } from "@/server/admin";
 import { createTeam, requireUser, teamsForUser } from "@/server/teams";
+import { grantsForTrainer } from "@/prospect/server/trainers";
 import { SignOut } from "./sign-out";
 
 export const metadata = { title: "Your teams" };
@@ -22,6 +23,7 @@ export default async function CoachHome() {
   const user = await requireUser();
   const teams = await teamsForUser(user.id);
   const admin = await isAdmin(user.id);
+  const training = (await grantsForTrainer(user.id)).length;
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
       <div className="mb-6 flex items-center justify-between">
@@ -35,6 +37,12 @@ export default async function CoachHome() {
           <SignOut />
         </div>
       </div>
+      {training > 0 && (
+        <Link href="/trainer" className="card mb-4 flex items-center justify-between p-4 hover:border-ink">
+          <span className="font-semibold">Players you train</span>
+          <span className="text-sm text-muted">{training}</span>
+        </Link>
+      )}
       {teams.length > 0 && (
         <ul className="mb-8 flex flex-col gap-2">
           {teams.map((t) => (

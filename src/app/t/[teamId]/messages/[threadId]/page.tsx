@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GROUP_LABEL, threadForCoach, TO_LABEL } from "@/server/messages";
 import { getAccess } from "@/shared/access/server";
-import { CoachReply, RemoveMessage, StatusButton } from "../client";
+import { CoachReply, RemoveMessage, ShareSwitch, StatusButton } from "../client";
 
 export const metadata = { title: "Messages" };
 
@@ -52,6 +52,7 @@ export default async function CoachThread({ params }: PageProps<"/t/[teamId]/mes
           )}
         </p>
       </div>
+      {!group && <ShareSwitch teamId={teamId} threadId={thread.id} shared={thread.shared} />}
       {messages.length === 0 && <p className="card p-4 text-sm text-muted">Nothing here yet.</p>}
       <ol className="flex flex-col gap-2">
         {messages.map((m) => (

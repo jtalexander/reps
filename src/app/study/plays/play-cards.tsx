@@ -1,11 +1,22 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { PlaySvg } from "@/components/play-svg";
+import { TeachMediaView } from "@/components/teach-media-view";
 import { COVERAGES, type PlayData } from "@/domain/play";
 import { assignmentText, formationLabel, playerMatches } from "@/domain/quiz";
 import { reactionLabel, term, type Terms } from "@/domain/terms";
 
-export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<{ id: string; data: PlayData }>; position: string; terms: Terms; start?: number }) {
+/** A play's signal, or a picture or clip of how it's run, added by a coach on the play. */
+export interface PlayMedia {
+  id: string;
+  kind: "image" | "video";
+  title: string;
+  purpose: "signal" | "concept";
+  caption: string;
+}
+
+export function PlayCards({ plays, position, terms, start = 0, canAsk = false }: { plays: Array<{ id: string; data: PlayData; media?: PlayMedia[] }>; position: string; terms: Terms; start?: number; /** messages are on: show Ask a coach on every card */ canAsk?: boolean }) {
   const [i, setI] = useState(start);
   const [flip, setFlip] = useState(false);
   const [hideMine, setHideMine] = useState(true);
@@ -20,7 +31,8 @@ export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<
     setK((x) => x + 1);
   };
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-5">
+      <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between text-sm">
         <button className="btn btn-ghost px-3" onClick={() => go(i - 1)}>
           ←
@@ -44,6 +56,8 @@ export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<
         </div>
         <PlaySvg key={k} data={d} flip={flip} hide={me && hideMine ? "player" : "none"} highlight={me?.id} animate compact className="block w-full" />
       </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
       {me && (
         <div className="card p-3">
           <div className="label">Your job</div>
@@ -119,6 +133,22 @@ export function PlayCards({ plays, position, terms, start = 0 }: { plays: Array<
           </ul>
         </div>
       )}
+      {canAsk && (
+        <Link href={`/study/messages?about=play:${p.id}#ask`} className="btn btn-accent min-h-12 w-full text-base">
+          Ask a coach about {d.name}
+        </Link>
+      )}
+      {(p.media ?? []).map((m) => (
+        <div key={m.id} className="card flex flex-col gap-2 p-3">
+          <div className="label">{m.purpose === "signal" ? "The signal" : "How it's run"}</div>
+          <TeachMediaView id={m.id} kind={m.kind} title={m.title} />
+          <p className="text-sm">
+            <b>{m.title}</b>
+            {m.caption && m.purpose !== "signal" ? <span className="text-muted"> · {m.caption}</span> : null}
+          </p>
+        </div>
+      ))}
+      </div>
     </div>
   );
 }

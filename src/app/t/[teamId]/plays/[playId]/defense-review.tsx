@@ -34,11 +34,11 @@ export function DefenseReview(props: { teamId: string; playId: string; initial: 
   };
   const setPart = (k: keyof Parts, v: string) => change((d) => ({ ...d, defense: { ...parts, [k]: v.trim() ? v : null } }));
   const setPlayer = (id: string, patch: Partial<Player>) => change((d) => ({ ...d, players: d.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null });
+  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null, line: null });
 
   const save = async () => {
     setBusy(true);
-    const name = data.name && data.name !== "unknown" ? data.name : callName(parts) || "unknown";
+    const name = data.name && data.name !== "unknown" ? data.name.trim() : callName(parts) || "unknown";
     const r = await safeCall(() => savePlayAction(props.teamId, props.playId, { ...data, name, side: "defense" }), "Saving");
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
@@ -93,6 +93,17 @@ export function DefenseReview(props: { teamId: string; playId: string; initial: 
       </div>
 
       <section className="card grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+        <label className="col-span-2 flex flex-col gap-1 text-xs sm:col-span-4">
+          The call&apos;s name
+          <input
+            className="input text-base font-semibold"
+            value={data.name !== "unknown" ? data.name : ""}
+            placeholder={callName(parts) || "e.g. 4-3 OVER, COVER 3"}
+            onChange={(e) => change((d) => ({ ...d, name: e.target.value.trim() ? e.target.value : "unknown" }))}
+            aria-label="The call's name"
+          />
+          <span className="text-muted">Left empty, it&apos;s named from the front and coverage below. Save to keep a new name.</span>
+        </label>
         {(
           [
             ["front", "Front"],
@@ -124,7 +135,7 @@ export function DefenseReview(props: { teamId: string; playId: string; initial: 
             return (
               <li key={p.id} className={`flex flex-wrap items-center gap-2 border-t border-line py-2 text-sm ${sel === p.id ? "bg-brand/10" : ""}`} onClick={() => setSel(p.id)}>
                 <span className="w-10 font-bold">{p.id}</span>
-                <select className="input w-auto" value={DEF_ASSIGNMENT_TYPES.includes(t as never) ? t : ""} onChange={(e) => setPlayer(p.id, { assignment_type: (e.target.value || "unknown") as Player["assignment_type"], path: null })} aria-label={`${p.id}'s job`}>
+                <select className="input w-auto" value={DEF_ASSIGNMENT_TYPES.includes(t as never) ? t : ""} onChange={(e) => setPlayer(p.id, { assignment_type: (e.target.value || "unknown") as Player["assignment_type"], path: null, line: null })} aria-label={`${p.id}'s job`}>
                   <option value="">No job</option>
                   {DEF_ASSIGNMENT_TYPES.map((j) => (
                     <option key={j} value={j}>
