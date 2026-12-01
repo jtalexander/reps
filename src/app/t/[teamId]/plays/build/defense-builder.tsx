@@ -102,7 +102,7 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
 
   const setPlayer = (id: string, patch: Partial<Player>, coalesce = false) =>
     commit({ data: { ...data, players: data.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) } }, coalesce);
-  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null });
+  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null, line: null });
   const me = data.players.find((p) => p.id === sel) ?? null;
   const receivers = vs.filter((p) => !isLineman(p.id) && p.id !== "QB");
 
@@ -140,13 +140,13 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
       job = { assignment_type: "gap", def: { gap: nearestGap(), zone: null, man: null, technique: null } };
       said = `${id}: gap`;
     }
-    setPlayer(id, { ...job, path: rel });
+    setPlayer(id, { ...job, path: rel, line: { ...pen } });
     setSel(id);
     setNote(`Got it: ${said}. Change his job below if that's not it.`);
   };
 
   const deleteLine = (l: LineRef) => {
-    setPlayer(l.id, { assignment_type: "unknown", def: null, path: null });
+    setPlayer(l.id, { assignment_type: "unknown", def: null, path: null, line: null });
     setLine(null);
   };
   const keys = useRef({ undo, deleteLine, line });
@@ -270,10 +270,22 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
             <PenGroup
               label="Line"
               value={pen.style}
-              onChange={(style) => setPen({ style, end: style === "dotted" ? "none" : "arrow" })}
+              onChange={(style) => setPen({ ...pen, style })}
               options={[
                 ["solid", "Solid (rush, blitz, drop)", <path key="s" d="M2 6 H26" />],
                 ["dotted", "Dotted (man coverage)", <path key="d" d="M2 6 H26" strokeDasharray="3 2.5" />],
+              ]}
+            />
+          )}
+          {mode === "draw" && (
+            <PenGroup
+              label="End"
+              value={pen.end}
+              onChange={(end) => setPen({ ...pen, end })}
+              options={[
+                ["arrow", "Arrow", <path key="a" d="M2 6 H22 M18 2 L24 6 L18 10" />],
+                ["t", "T (stop, take on)", <path key="t" d="M2 6 H22 M22 1.5 V10.5" strokeWidth={2} />],
+                ["none", "None", <path key="n" d="M2 6 H24" />],
               ]}
             />
           )}
@@ -335,11 +347,11 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
           </div>
           <div className="flex flex-wrap gap-1">
             {DEF_ASSIGNMENT_TYPES.map((j) => (
-              <button key={j} onClick={() => setPlayer(me.id, { assignment_type: j, path: null })} className={`px-3 py-1.5 text-sm ${t === j ? "bg-brand text-brand-ink" : "border border-line"}`}>
+              <button key={j} onClick={() => setPlayer(me.id, { assignment_type: j, path: null, line: null })} className={`px-3 py-1.5 text-sm ${t === j ? "bg-brand text-brand-ink" : "border border-line"}`}>
                 {DEF_JOB_LABEL[j]}
               </button>
             ))}
-            <button onClick={() => setPlayer(me.id, { assignment_type: "unknown", def: null, path: null })} className={`px-3 py-1.5 text-sm ${!DEF_ASSIGNMENT_TYPES.includes(t as never) ? "bg-brand text-brand-ink" : "border border-line"}`}>
+            <button onClick={() => setPlayer(me.id, { assignment_type: "unknown", def: null, path: null, line: null })} className={`px-3 py-1.5 text-sm ${!DEF_ASSIGNMENT_TYPES.includes(t as never) ? "bg-brand text-brand-ink" : "border border-line"}`}>
               Nothing
             </button>
           </div>

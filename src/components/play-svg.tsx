@@ -7,7 +7,7 @@
 import { useId, useRef, useState } from "react";
 import { buildLook, defenderForKey, playSideSign, type DefensiveLook, type Front } from "@/domain/defense";
 import { applyBlocking, frontOk, resolveBlocking, type Defender } from "@/domain/blocking";
-import { defLine } from "@/domain/defense-play";
+import { defLine, zoneBubble } from "@/domain/defense-play";
 import { flipPlay, isDefense, isLineman, type Coverage, type Line, type PlayData, type Player, type Point } from "@/domain/play";
 import { ROUTE_BY_KEY, outsideSign, routePath } from "@/domain/routes";
 
@@ -109,7 +109,16 @@ function extent(data: PlayData, strength: string, extra: Array<{ x: number; y: n
   }
   if (isDefense(data)) {
     for (const p of data.vs ?? []) pts.push([p.x, p.y]);
-    for (const p of data.players) for (const q of defLine(p, data)?.pts ?? []) pts.push(q);
+    for (const p of data.players) {
+      const dl = defLine(p, data);
+      for (const q of dl?.pts ?? []) pts.push(q);
+      // the top of a zone bubble stays on the field
+      const last = dl?.pts[dl.pts.length - 1];
+      if (last && String(p.assignment_type) === "zone_drop" && p.def?.zone) {
+        const z = zoneBubble(p.def.zone, last);
+        pts.push([z.x, z.y + z.ry]);
+      }
+    }
   }
   for (const d of extra) pts.push([d.x, d.y]);
   const xs = pts.map((q) => q[0]);
@@ -207,6 +216,8 @@ export function PlaySvg(props: PlaySvgProps) {
   };
 
   const lines: React.ReactNode[] = [];
+  // zone bubbles go under every line and player
+  const bubbles: React.ReactNode[] = [];
   // every line in field yards, for tapping one (play builder)
   const hits: Array<{ ref: LineRef; pts: Point[] }> = [];
   const abs = (pts: Point[], from: Point) => pts.map(([x, y]) => [from[0] + x, from[1] + y] as Point);
@@ -224,6 +235,18 @@ export function PlaySvg(props: PlaySvgProps) {
       const dl = defLine(p, data);
       if (!dl) return;
       hits.push({ ref: jobRef, pts: dl.pts });
+      // a zone dropper's area: a bubble where his drop ends, as on a coverage card
+      if (String(p.assignment_type) === "zone_drop" && p.def?.zone) {
+        const z = zoneBubble(p.def.zone, dl.pts[dl.pts.length - 1]!);
+        bubbles.push(
+          <g key={`z${i}`} opacity={op}>
+            <ellipse cx={z.x} cy={sy(z.y)} rx={z.rx} ry={z.ry} fill="var(--zone)" stroke="var(--zone-line)" strokeWidth={0.08} />
+            <text x={z.x} y={sy(z.y) - z.ry + 1.1} fontSize={0.8} textAnchor="middle" fill="var(--muted)">
+              {z.label}
+            </text>
+          </g>,
+        );
+      }
       lines.push(
         <path
           key={`d${i}`}
@@ -232,7 +255,7 @@ export function PlaySvg(props: PlaySvgProps) {
           strokeWidth={color ? 0.4 : 0.26}
           strokeDasharray={dl.style === "dashed" ? "1 0.6" : dl.style === "dotted" ? "0.3 0.5" : undefined}
           fill="none"
-          markerEnd={dl.end === "arrow" ? `url(#arrow-${uid})` : undefined}
+          markerEnd={dl.end === "arrow" ? `url(#arrow-${uid})` : dl.end === "t" ? `url(#block-${uid})` : undefined}
           opacity={op}
           className={props.animate ? "draw" : undefined}
         />,
@@ -429,6 +452,7 @@ export function PlaySvg(props: PlaySvgProps) {
         </g>
       ))}
       <line x1={-HALF} x2={HALF} y1={sy(0)} y2={sy(0)} stroke="var(--los)" strokeWidth={0.2} />
+      {!props.routeOnly && bubbles}
 
       {look && (
         <g>
