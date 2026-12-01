@@ -305,11 +305,9 @@ export async function coachUnread(teamId: string, coach: CoachRef, database: Db 
  * group threads exist, which isn't needed for a count).
  */
 export async function coachUnreadForYou(teamId: string, coach: CoachRef, database: Db = db): Promise<number> {
-  const groups = await coachGroups(teamId, database);
-  const mine = groups[coach.id] ?? [];
-  const covered = await coveredPicks(teamId, groups, database);
+  const staff = await routingStaff(teamId, database);
   const rows = await database.select().from(messageThreads).where(eq(messageThreads.teamId, teamId));
-  const yours = rows.filter((t) => forCoach(t, coach, mine, covered));
+  const yours = rows.filter((t) => forCoach(t, coach.id, staff));
   if (!yours.length) return 0;
   const unread = await unreadCounts(teamId, userKey(coach.id), yours.map((t) => t.id), database);
   return [...unread.values()].reduce((n, u) => n + u, 0);
