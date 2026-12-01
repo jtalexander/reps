@@ -88,7 +88,7 @@ export function AskForm({ who, topics, plays, about = "general" }: AskChoices) {
           </span>
         )}
       </div>
-      <p className="text-xs text-muted">It goes to your position coach, the coordinator for your side of the ball and the head coach. Any coach on the staff can read it.</p>
+      <p className="text-xs text-muted">It goes to the coach you pick and the head coach, so two coaches always see it. Other coaches on the staff can read it, but aren&rsquo;t sent it.</p>
     </div>
   );
 }

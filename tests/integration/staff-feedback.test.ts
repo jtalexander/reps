@@ -116,17 +116,20 @@ describe("questions to a coordinator", () => {
     expect((await coachGroups(teamB, db))[coachId]).toBeUndefined();
   });
 
-  it("sends a player's message to his position coach, his side's coordinator and the head coach, and no one else", async () => {
+  it("sends a question to the coach the player picked and the head coach, never to another group's coach", async () => {
     const { forCoach } = await import("@/server/messages");
-    const covered = new Set(["QB", "DB", "OC", "DC"]);
-    const qb = { positionGroup: "QB" };
-    expect(forCoach(qb, { role: "owner" }, [], covered)).toBe(true);
-    expect(forCoach(qb, { role: "coach" }, ["QB"], covered)).toBe(true);
-    expect(forCoach(qb, { role: "coach" }, ["OC"], covered)).toBe(true);
-    // the DBs coach and the defensive coordinator aren't sent the quarterback's question
-    expect(forCoach(qb, { role: "coach" }, ["DB"], covered)).toBe(false);
-    expect(forCoach(qb, { role: "coach" }, ["DC"], covered)).toBe(false);
-    expect(forCoach(qb, { role: "admin" }, [], covered)).toBe(false);
+    const staff = [
+      { userId: "head", role: "owner", groups: [] },
+      { userId: "qb", role: "coach", groups: ["QB"] },
+      { userId: "oc", role: "coach", groups: ["OC"] },
+      { userId: "db", role: "coach", groups: ["DB"] },
+      { userId: "dc", role: "coach", groups: ["DC"] },
+    ];
+    const ask = (toRole: string) => ({ kind: "question", positionGroup: "QB", toRole });
+    expect(["head", "qb", "oc", "db", "dc"].filter((id) => forCoach(ask("position_coach"), id, staff))).toEqual(["head", "qb"]);
+    expect(["head", "qb", "oc", "db", "dc"].filter((id) => forCoach(ask("coordinator"), id, staff))).toEqual(["head", "oc"]);
+    // to the head coach: the position coach is the second adult
+    expect(["head", "qb", "oc", "db", "dc"].filter((id) => forCoach(ask("head_coach"), id, staff))).toEqual(["head", "qb"]);
   });
 });
 
