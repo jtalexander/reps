@@ -22,10 +22,17 @@ export default async function PlayerThread({ params }: PageProps<"/study/message
     <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-4 px-4 py-6">
       <Usage kind="messages" refId={thread.id} />
       <header>
-        <Link href="/study/messages" className="text-sm text-muted underline">
-          Messages
-        </Link>
-        <h1 className="mt-1 text-3xl">{group ? (GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup) : thread.subject}</h1>
+        <nav className="flex flex-wrap items-center justify-between gap-2">
+          <Link href="/study/messages" className="btn btn-outline min-h-10 px-3 text-sm">
+            ← All messages
+          </Link>
+          {on && (
+            <Link href="/study/messages#ask" className="btn btn-primary min-h-10 px-3 text-sm">
+              Ask another question
+            </Link>
+          )}
+        </nav>
+        <h1 className="mt-3 text-3xl">{group ? (GROUP_LABEL[thread.positionGroup] ?? thread.positionGroup) : thread.subject}</h1>
         <p className="text-xs text-muted">
           {group ? "Everyone in your position group and your coaches are here." : `To: ${thread.toRole ? TO_LABEL[thread.toRole] : "Coaches"}${thread.aboutLabel ? ` · About ${thread.aboutLabel}` : ""}`}
         </p>
