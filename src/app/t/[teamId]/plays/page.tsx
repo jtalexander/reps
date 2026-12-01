@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { plays } from "@/db/schema";
+import { MenuButton } from "@/components/menu-button";
 import { requireCoach } from "@/server/teams";
 import { OldPlays } from "./old-plays";
 import { PagesView } from "./pages-view";
@@ -9,7 +10,7 @@ import { PlaysView } from "./plays-view";
 
 export const metadata = { title: "Playbook" };
 
-const tab = (on: boolean) => `px-3 py-1.5 text-sm font-semibold ${on ? "bg-brand text-brand-ink" : "border border-line"}`;
+const tab = (on: boolean) => `px-3 py-1.5 text-sm font-semibold ${on ? "bg-brand text-brand-ink" : "bg-card hover:text-brand"}`;
 
 /**
  * The playbook: every play, findable by anything it is (the Plays view), or
@@ -27,38 +28,41 @@ export default async function Playbook({ params, searchParams }: PageProps<"/t/[
     .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)));
   const pages = sp.view === "pages" || !c?.n;
 
+  const t = `/t/${teamId}`;
   const header = (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-4xl">Playbook</h1>
-        <span className="flex flex-wrap gap-3 text-sm font-semibold">
-          <Link href={`/t/${teamId}/plays/build`} className="underline">
-            Draw a play
-          </Link>
-          <Link href={`/t/${teamId}/plays/build?side=defense`} className="underline">
-            Draw a defensive call
-          </Link>
-          <Link href={`/t/${teamId}/plays/formations`} className="underline">
-            Formations
-          </Link>
-          <Link href={`/t/${teamId}/plays/blocking`} className="underline">
-            Blocking schemes
-          </Link>
-          <Link href={`/t/${teamId}/plays/naming`} className="underline">
-            Naming rules
-          </Link>
-        </span>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+        <h1 className="text-5xl leading-none">Playbook</h1>
+        {(c?.n ?? 0) > 0 && (
+          <div className="flex overflow-hidden rounded-lg border border-line" role="group" aria-label="Show">
+            <Link href={`${t}/plays`} className={tab(!pages)} aria-pressed={!pages}>
+              Plays
+            </Link>
+            <Link href={`${t}/plays?view=pages`} className={tab(pages)} aria-pressed={pages}>
+              Your pages
+            </Link>
+          </div>
+        )}
       </div>
-      {(c?.n ?? 0) > 0 && (
-        <div className="flex self-start" role="group" aria-label="Show">
-          <Link href={`/t/${teamId}/plays`} className={tab(!pages)} aria-pressed={!pages}>
-            Plays
-          </Link>
-          <Link href={`/t/${teamId}/plays?view=pages`} className={tab(pages)} aria-pressed={pages}>
-            Pages
-          </Link>
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <MenuButton
+          label="Playbook tools"
+          items={[
+            { href: `${t}/plays/formations`, label: "Formations", note: "Your formations, drawn once" },
+            { href: `${t}/plays/blocking`, label: "Blocking schemes", note: "Runs blocked by rule, against any front" },
+            { href: `${t}/plays/naming`, label: "Naming rules", note: "How your calls are built" },
+          ]}
+        />
+        <MenuButton
+          label="+ New"
+          primary
+          items={[
+            { href: `${t}/plays/build`, label: "Draw a play", note: "Formation, motion, routes and blocks" },
+            { href: `${t}/plays/build?side=defense`, label: "Draw a defensive call", note: "Front, coverage, zones and blitzes" },
+            { href: `${t}/uploads`, label: "Upload playbook pages", note: "A PDF: Reps splits it into plays" },
+          ]}
+        />
+      </div>
     </div>
   );
 
