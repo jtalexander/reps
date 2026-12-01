@@ -31,11 +31,12 @@ export default async function Messages({ searchParams }: PageProps<"/study/messa
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-3xl lg:px-8 flex-col gap-5 px-4 py-6">
       <Usage kind="messages" />
-      <header>
-        <Link href="/study" className="text-sm text-muted underline">
-          Study
-        </Link>
-        <h1 className="mt-1 text-4xl">Messages</h1>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-4xl">Messages</h1>
+        {/* the form is at the bottom, under the threads: this takes a player straight to it */}
+        <a href="#ask" className="btn btn-primary min-h-10 px-4 text-sm">
+          Ask a coach
+        </a>
       </header>
 
       {groups.length > 0 && (
