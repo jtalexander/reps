@@ -38,7 +38,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
         <span className="min-w-0">
           <b>{t.player ?? "A player"}</b> <span className="text-muted">{t.thread.positionGroup}</span> · {t.thread.subject}
           {t.thread.shared && <span className="ml-2 rounded bg-card-2 px-1.5 py-0.5 text-xs text-muted">shared with team</span>}
-          {t.unread > 0 && <span className="ml-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-brand-ink">{t.unread} new</span>}
+          {t.forYou && t.unread > 0 && <span className="ml-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-brand-ink">{t.unread} new</span>}
         </span>
         <span className="text-xs text-muted">
           To: {t.thread.toRole ? TO_LABEL[t.thread.toRole] : ""} · {when(t.thread.lastMessageAt)}
@@ -53,7 +53,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
         <div>
           <h1 className="text-4xl">Messages</h1>
           <p className="max-w-prose text-sm text-muted">
-            A player&rsquo;s message goes to three people: their position coach, the coordinator for their side of the ball, and the head coach. Other coaches aren&rsquo;t sent it, but any coach who answers messages can open any thread: nothing here is private between one coach and one player, and nothing is deleted.
+            A player&rsquo;s question goes to the coach they pick (their position coach, their side&rsquo;s coordinator, or the head coach) and to the head coach, so at least two coaches always see it. Nobody else is sent it or emailed, but any coach who answers messages can open any thread: nothing here is private between one coach and one player, and nothing is deleted.
           </p>
         </div>
         {access.can("team.manage") && <MessagingSwitch teamId={teamId} on={on} />}
@@ -67,8 +67,8 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
 
       {others.length > 0 && (
         <details className="card p-4 text-sm">
-          <summary className="cursor-pointer text-lg">Other position groups ({others.length})</summary>
-          <p className="mt-1 text-muted">Not sent to you. They&rsquo;re here so the whole staff can always see what players and coaches say to each other.</p>
+          <summary className="cursor-pointer text-lg">Not sent to you ({others.length})</summary>
+          <p className="mt-1 text-muted">Not sent to you, and not counted in your unread. They&rsquo;re here so any coach can see what players and coaches say to each other.</p>
           <ul className="mt-2">{others.map(row)}</ul>
         </details>
       )}
@@ -103,7 +103,7 @@ export default async function Messages({ params }: PageProps<"/t/[teamId]/messag
       <section className="card flex flex-col gap-3 p-4 text-sm">
         <h2 className="text-2xl">What you coach</h2>
         <p className="text-muted">
-          A question to &ldquo;my position coach&rdquo; lands in the list of the coach who has that player&rsquo;s group. A question to &ldquo;a coordinator&rdquo; goes to the coordinator for that player&rsquo;s side of the ball. Tick yours.
+          A question to &ldquo;my position coach&rdquo; goes to the coach who has that player&rsquo;s group. A question to &ldquo;a coordinator&rdquo; goes to the coordinator for that player&rsquo;s side of the ball. The head coach gets both. Tick yours.
         </p>
         <MyGroups teamId={teamId} groups={[...COORDINATOR_PICKS, ...GROUPS].map((g) => ({ key: g, label: PICK_LABEL[g] ?? g }))} mine={myGroups} />
         <ul className="flex flex-col gap-1 text-muted">
