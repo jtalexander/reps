@@ -1,4 +1,4 @@
-import { CoachTitleFields } from "./coach-title";
+import { CoachTitleForm } from "./coach-title";
 import { LEVELS, LEVEL_LABEL } from "@/domain/readiness";
 import { term, TermsSchema } from "@/domain/terms";
 import { COMMON_TREE, TREE_NUMBERS, treeFromPlaybook } from "@/domain/route-tree";
@@ -130,12 +130,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
                   {c.title ? ` · ${c.title}` : ""}
                 </span>
               </span>
-              {owner && (
-                <form action={setCoachTitleAction.bind(null, teamId, c.userId)} className="flex items-center gap-2">
-                  <CoachTitleFields name={c.name} title={c.title} />
-                  <button className="text-sm underline">Save</button>
-                </form>
-              )}
+              {owner && <CoachTitleForm name={c.name} title={c.title} save={setCoachTitleAction.bind(null, teamId, c.userId)} />}
               {owner && c.role !== "owner" && (
                 <form action={removeCoachAction.bind(null, teamId, c.userId)}>
                   <button className="text-sm text-muted underline">Remove</button>
