@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { alreadyOnRoster, classYearFrom, csvCell, filterRoster, LINES_MAX, linesPastLimit, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, lastGrade, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
+import { alreadyOnRoster, cleanGuardianEmail, classYearFrom, csvCell, filterRoster, LINES_MAX, linesPastLimit, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, lastGrade, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
 import { can, ROLES } from "@/shared/access/permissions";
 
 describe("roster rules", () => {
@@ -91,13 +91,31 @@ describe("roster spreadsheet", () => {
     const r = parseRosterCsv(csv, fall);
     expect(r.error).toBeNull();
     expect(r.players).toEqual([
-      { name: "Samuel K", jersey: "12", positions: ["WR", "DB"], classYear: 2031 },
-      { name: "Jay R", jersey: "7", positions: ["QB"], classYear: 2031 },
-      { name: "Bo L", jersey: null, positions: ["RB"], classYear: 2028 },
+      { name: "Samuel K", jersey: "12", positions: ["WR", "DB"], classYear: 2031, guardianEmail: null },
+      { name: "Jay R", jersey: "7", positions: ["QB"], classYear: 2031, guardianEmail: null },
+      { name: "Bo L", jersey: null, positions: ["RB"], classYear: 2028, guardianEmail: null },
     ]);
     expect(r.ignored).toEqual(["Email", "Phone", "DOB"]);
     expect(r.trimmed).toBe(3);
     expect(JSON.stringify(r.players)).not.toMatch(/Kowalski|sam@x|555|2013/);
+  });
+
+  it("reads the parent email only from a column that says it's the parent's", () => {
+    const csv = "Name,Email,Parent/Guardian Email\nSam Kowalski,sam.k@student.org,\"Mom@Example.com; dad@example.com\"\nJo Park,jo@student.org,\nBo Lee,bo@student.org,not-an-email";
+    const r = parseRosterCsv(csv, fall);
+    expect(r.players.map((p) => p.guardianEmail)).toEqual(["mom@example.com", null, null]);
+    expect(r.ignored).toEqual(["Email"]);
+    expect(JSON.stringify(r.players)).not.toMatch(/student\.org/);
+    expect(parseRosterCsv("Name,Email\nSam K,sam@x.org", fall).players[0]!.guardianEmail).toBeNull();
+    expect(cleanGuardianEmail(" A@B.co ")).toBe("a@b.co");
+  });
+
+  it("lists players with no parent email once the roster holds any", () => {
+    const rows = [
+      { id: "1", name: "Sam K", jersey: "1", positions: [], guardianEmail: "a@b.co" },
+      { id: "2", name: "Jo P", jersey: "2", positions: [], guardianEmail: null },
+    ];
+    expect(rosterProblems(rows)).toEqual([{ kind: "no_guardian", players: [{ id: "2", name: "Jo P" }] }]);
   });
 
   it("one name column: 'First Last', 'Last, First' and already-short names", () => {

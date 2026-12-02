@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { appBaseUrl } from "@/lib/auth";
 import { emailConfigured } from "@/lib/email";
 import { requireProduct } from "@/shared/access/server";
-import { rosterAccounts } from "@/shared/accounts/server";
 import { knowledgeGrades } from "@/shared/grades/server";
 import { grantState } from "@/prospect/grants";
 import { CATEGORIES, CATEGORY_LABEL } from "@/prospect/metrics";
@@ -45,7 +44,7 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
   const row = (await listProfiles(teamId)).find((r) => r.player.id === playerId);
   if (!profile || !row) notFound();
   const { player } = row;
-  const [settings, metrics, consents, plans, workouts, series, grants, highlights, grades, accounts] = await Promise.all([
+  const [settings, metrics, consents, plans, workouts, series, grants, highlights, grades] = await Promise.all([
     getSettings(teamId),
     listMetrics(teamId),
     listConsents(teamId, playerId),
@@ -55,7 +54,6 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
     listGrants(teamId, playerId),
     listHighlights(teamId, playerId),
     knowledgeGrades(teamId, playerId),
-    rosterAccounts(teamId),
   ]);
   const mayEdit = access.can("prospect.edit");
   const mayPublish = access.can("prospect.publish");
@@ -63,7 +61,8 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
   const pending = consents.filter((c) => c.method === "guardian_link" && !c.grantedAt && !c.revokedAt);
   const live = isPublic({ state: profile, consent, publicOn: settings.publicOn, playerActive: true });
   const base = appBaseUrl();
-  const guardianOnFile = Boolean(accounts.get(playerId)?.guardianEmail);
+  // consent requests go only to the parent email a coach put on the roster, never one a player typed
+  const guardianOnFile = Boolean(player.guardianEmail);
   const withNumbers = new Set(series.map((s) => s.metricId));
   const day = today();
   const [playbook, concepts] = [grade(grades.playbook), grade(grades.concepts)];
@@ -170,7 +169,7 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
               {pending.map((c) => (
                 <div key={c.id} className="border border-line p-3 text-sm">
                   <p>
-                    Waiting on the guardian since {when(c.requestedAt)}. {guardianOnFile && emailConfigured() ? "The link was emailed to the address on the player's account. You can also send it yourself:" : "Send them this link yourself:"}
+                    Waiting on the guardian since {when(c.requestedAt)}. {guardianOnFile && emailConfigured() ? "The link was emailed to the parent email on the Roster. You can also send it yourself:" : "Send them this link yourself:"}
                   </p>
                   <p className="mt-1 font-mono text-xs break-all select-all">{`${base}/consent/${c.token}`}</p>
                 </div>

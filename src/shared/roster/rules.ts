@@ -10,6 +10,8 @@
  * letters to tell lookalike formations apart.
  */
 
+import { looksLikeEmail, normalizeEmail } from "@/shared/accounts/rules";
+
 export const NAME_MAX = 40;
 export const POSITIONS_MAX = 4;
 /** Players read from one paste or one file; a program with 150 freshmen fits, and anything past it is reported, never dropped quietly. */
@@ -22,6 +24,8 @@ export interface RosterRow {
   positions: string[];
   active?: boolean;
   classYear?: number | null;
+  /** the parent email on the roster (null: none yet; undefined: not loaded, so not checked) */
+  guardianEmail?: string | null;
 }
 
 export interface NewPlayer {
@@ -30,9 +34,17 @@ export interface NewPlayer {
   positions: string[];
   /** graduation year; the grade is worked out from it (gradeOf) */
   classYear?: number | null;
+  /** the parent or guardian's email, from a coach or the school's file; never the player's own */
+  guardianEmail?: string | null;
 }
 
 export const cleanName = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+
+/** A parent or guardian's email, lower case; the first good one when a cell holds two ("a@x.org; b@y.org"). Null when there is none. */
+export function cleanGuardianEmail(raw: string | null | undefined): string | null {
+  for (const part of (raw ?? "").split(/[;,\s]+/)) if (looksLikeEmail(part)) return normalizeEmail(part);
+  return null;
+}
 
 /** "12", "#12", " 7 " -> "12", "12", "7". "0" and "00" are different numbers. Anything else is no number. */
 export function cleanJersey(raw: string | null | undefined): string | null {
@@ -78,6 +90,7 @@ export function parseRosterLines(text: string): NewPlayer[] {
 export type RosterProblem =
   | { kind: "shared_number"; number: string; players: Array<{ id: string; name: string }> }
   | { kind: "no_number"; players: Array<{ id: string; name: string }> }
+  | { kind: "no_guardian"; players: Array<{ id: string; name: string }> }
   | { kind: "unknown_position"; player: { id: string; name: string }; positions: string[] };
 
 /**
@@ -101,6 +114,10 @@ export function rosterProblems(rows: RosterRow[], knownPositions: Iterable<strin
 
   const missing = active.filter((r) => !cleanJersey(r.jersey));
   if (missing.length) out.push({ kind: "no_number", players: missing.map(who) });
+  if (active.some((r) => r.guardianEmail !== undefined)) {
+    const noParent = active.filter((r) => !r.guardianEmail);
+    if (noParent.length) out.push({ kind: "no_guardian", players: noParent.map(who) });
+  }
 
   const known = new Set([...knownPositions].map((p) => p.trim().toUpperCase()));
   if (known.size) {
@@ -237,7 +254,7 @@ export function csvRows(text: string): string[][] {
   return rows.filter((r) => r.some((x) => x.trim()));
 }
 
-type Column = "first" | "last" | "name" | "jersey" | "positions" | "grade";
+type Column = "first" | "last" | "name" | "jersey" | "positions" | "grade" | "guardian";
 const HEADINGS: Record<Column, string[]> = {
   first: ["first", "firstname", "fname", "givenname"],
   last: ["last", "lastname", "lname", "surname", "familyname"],
@@ -245,6 +262,11 @@ const HEADINGS: Record<Column, string[]> = {
   jersey: ["#", "no", "num", "number", "jersey", "jerseyno", "jerseynumber", "jerseynum"],
   positions: ["pos", "position", "positions"],
   grade: ["grade", "gr", "gradelevel", "class", "classof", "classyear", "gradyear", "graduationyear", "yog", "year", "yr"],
+  // only a heading that says whose email it is: a plain "Email" column may be the player's own, and is never read
+  guardian: [
+    "parentemail", "parentsemail", "guardianemail", "parentguardianemail", "guardianparentemail", "parentorguardianemail",
+    "motheremail", "fatheremail", "momemail", "dademail", "familyemail", "parent1email", "guardian1email", "emergencycontactemail",
+  ],
 };
 
 function columnOf(heading: string): Column | null {
@@ -300,7 +322,13 @@ export function parseRosterCsv(text: string, today: Date): RosterFile {
       continue;
     }
     if (short.cut) trimmed++;
-    players.push({ name: short.name, jersey: cleanJersey(cell(r, "jersey")), positions: cleanPositions(cell(r, "positions")), classYear: classYearFrom(cell(r, "grade"), today) });
+    players.push({
+      name: short.name,
+      jersey: cleanJersey(cell(r, "jersey")),
+      positions: cleanPositions(cell(r, "positions")),
+      classYear: classYearFrom(cell(r, "grade"), today),
+      guardianEmail: cleanGuardianEmail(cell(r, "guardian")),
+    });
   }
   return { players, ignored, trimmed, skipped, cut: Math.max(0, rows.length - 1 - LINES_MAX), error: null };
 }
@@ -324,6 +352,8 @@ export interface RosterFilter {
   status?: AccountStatus | "";
   /** another team of the program the player is also on, or "none" for this team only */
   also?: string;
+  /** "yes": a parent email on the roster; "no": none yet */
+  parent?: string;
 }
 
 /** The roster rows a coach's search and filters keep. Pure: the page and the link download use the same rules. */
@@ -341,6 +371,8 @@ export function filterRoster<R extends RosterRow & { personId?: string }>(
     }
     if (f.position && !r.positions.some((p) => p.toUpperCase() === f.position!.toUpperCase())) return false;
     if (f.status && ctx.status(r) !== f.status) return false;
+    if (f.parent === "yes" && !r.guardianEmail) return false;
+    if (f.parent === "no" && r.guardianEmail) return false;
     if (f.also) {
       const on = ctx.teamsOf?.(r) ?? new Set<string>();
       if (f.also === "none" ? on.size > 0 : !on.has(f.also)) return false;

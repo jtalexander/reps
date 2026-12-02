@@ -13,19 +13,20 @@ export async function createAccountFromInviteAction(code: string, fd: FormData) 
   // someone already signed in adds the team to their own account instead (the page shows how)
   if (await getSessionUser()) redirect(`/i/${code}`);
   const username = String(fd.get("username") ?? "").trim();
-  const guardianEmail = String(fd.get("guardianEmail") ?? "").trim();
+  // the coach's parent email wins; the player types one only when the roster has none
+  const guardianEmail = found.player.guardianEmail ?? String(fd.get("guardianEmail") ?? "").trim();
   const password = String(fd.get("password") ?? "");
   const { team, player, invite } = found;
   // one account for every team: a parent email already on a player account is probably this player again
   if (!fd.get("differentPlayer") && (await guardianHasPlayerAccount(guardianEmail))) {
-    redirect(`/i/${code}?${new URLSearchParams({ dup: "1", u: username.slice(0, 40), g: guardianEmail.slice(0, 254) })}`);
+    redirect(`/i/${code}?${new URLSearchParams({ dup: "1", u: username.slice(0, 40), g: found.player.guardianEmail ? "" : guardianEmail.slice(0, 254) })}`);
   }
   let userId: string;
   try {
     ({ userId } = await createPlayerAccount({ teamId: team.id, playerId: player.id, username, password, guardianEmail }));
   } catch (err) {
     if (!(err instanceof AccountError)) throw err;
-    const back = new URLSearchParams({ e: err.message, u: username.slice(0, 40), g: guardianEmail.slice(0, 254) });
+    const back = new URLSearchParams({ e: err.message, u: username.slice(0, 40), g: found.player.guardianEmail ? "" : guardianEmail.slice(0, 254) });
     redirect(`/i/${code}?${back}`);
   }
   await markInviteUsed(invite.id);

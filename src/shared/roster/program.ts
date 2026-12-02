@@ -86,6 +86,7 @@ export async function setOnTeam(teamId: string, personId: string, on: boolean, d
     personId,
     name: from.name,
     classYear: from.classYear,
+    guardianEmail: spots.find((s) => s.guardianEmail)?.guardianEmail ?? null,
     jersey: from.jersey,
     positions: from.positions,
     userId: account,
@@ -93,7 +94,7 @@ export async function setOnTeam(teamId: string, personId: string, on: boolean, d
   return true;
 }
 
-/** Keep a kid's name and class year the same on all their spots in the program, after a coach changed one. */
+/** Keep a kid's name, class year and parent email the same on all their spots in the program, after a coach changed one. */
 export async function syncPerson(teamId: string, playerId: string, database: Db = db): Promise<void> {
   if (!isId(playerId)) return;
   const [spot] = await database
@@ -105,7 +106,7 @@ export async function syncPerson(teamId: string, playerId: string, database: Db 
   if (!program || program.teams.length < 2) return;
   await database
     .update(players)
-    .set({ name: spot.name, classYear: spot.classYear })
+    .set({ name: spot.name, classYear: spot.classYear, guardianEmail: spot.guardianEmail })
     .where(and(eq(players.personId, spot.personId), inArray(players.teamId, program.teams.map((t) => t.id))));
 }
 

@@ -38,7 +38,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
         Or upload a roster spreadsheet (CSV)
       </label>
       <p className="text-sm text-muted">
-        Headings in the first row: Name (or First and Last), Number, Position, Grade (or Class of). Only the first name and last initial are kept; any other column, such as email, phone or birthday, is ignored and never saved. {CSV_HOW}
+        Headings in the first row: Name (or First and Last), Number, Position, Grade (or Class of), Parent Email. Only the first name and last initial are kept; any other column, such as the player&apos;s own email, phone or birthday, is ignored and never saved. {CSV_HOW}
       </p>
       <input id="roster-file" type="file" accept=".csv,text/csv,.txt,.xls,.xlsx" className="text-sm" onChange={(e) => void pick(e.target.files?.[0])} />
       {read?.error && (
@@ -59,6 +59,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
               </li>
             )}
             {read.trimmed > 0 && <li>{read.trimmed} full last names cut to an initial.</li>}
+            <li>{read.players.filter((p) => p.guardianEmail).length} with a parent email (only a column headed Parent or Guardian email is read; a plain Email column could be the player&apos;s own and is skipped).</li>
             {read.ignored.length > 0 && <li>Not read or saved: {read.ignored.join(", ")}.</li>}
           </ul>
           {fresh.length > 0 && (
@@ -70,6 +71,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
                     <th className="px-2 py-1 font-normal">#</th>
                     <th className="px-2 py-1 font-normal">Positions</th>
                     <th className="px-2 py-1 font-normal">Grade</th>
+                    <th className="px-2 py-1 font-normal">Parent email</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -79,6 +81,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
                       <td className="px-2 py-1 tabular-nums">{p.jersey ?? <span className="text-bad">none</span>}</td>
                       <td className="px-2 py-1">{p.positions.join(" ")}</td>
                       <td className="px-2 py-1">{gradeLabel(gradeOf(p.classYear, today))}</td>
+                      <td className="px-2 py-1">{p.guardianEmail ?? <span className="text-bad">none</span>}</td>
                     </tr>
                   ))}
                 </tbody>

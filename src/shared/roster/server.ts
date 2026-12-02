@@ -10,11 +10,11 @@
  * "roster.manage", ...)`), as for every other service.
  */
 import "server-only";
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
-import { db, players, type Db } from "@/shared/db";
-import { deleteAccountIfUnused } from "@/shared/accounts/server";
+import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { db, players, users, type Db } from "@/shared/db";
+import { deleteAccountIfUnused, setAccountGuardian } from "@/shared/accounts/server";
 import { syncPerson } from "./program";
-import { alreadyOnRoster, classYearFrom, schoolYearEnd, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
+import { alreadyOnRoster, cleanGuardianEmail, classYearFrom, schoolYearEnd, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
 
 export type RosterPlayer = typeof players.$inferSelect;
 
@@ -35,7 +35,7 @@ export async function rosterPlayer(teamId: string, playerId: string, opts: { act
 }
 
 async function insertPlayers(teamId: string, list: NewPlayer[], database: Db): Promise<number> {
-  const rows = list.map((p) => ({ teamId, name: p.name, jersey: p.jersey, positions: p.positions, classYear: p.classYear ?? null }));
+  const rows = list.map((p) => ({ teamId, name: p.name, jersey: p.jersey, positions: p.positions, classYear: p.classYear ?? null, guardianEmail: p.guardianEmail ?? null }));
   if (rows.length) await database.insert(players).values(rows);
   return rows.length;
 }
@@ -59,8 +59,22 @@ export async function addPlayersFromCsv(teamId: string, csv: string, today = new
 }
 
 /** `grade` takes a grade ("7", "Jr") or a class year ("2031"); blank clears it. */
-export async function updatePlayer(teamId: string, playerId: string, input: { name: string; jersey: string; positions: string; grade?: string }, today = new Date(), database: Db = db): Promise<void> {
-  if (!isId(playerId)) return;
+/**
+ * A coach's edit. `guardianEmail` (the parent's) changes only when given: an
+ * address that isn't one leaves it as it was and returns "bad_email"; a blank one
+ * clears it. Never called with a player's own input: players can't change it.
+ */
+export async function updatePlayer(
+  teamId: string,
+  playerId: string,
+  input: { name: string; jersey: string; positions: string; grade?: string; guardianEmail?: string },
+  today = new Date(),
+  database: Db = db,
+): Promise<"ok" | "bad_email"> {
+  if (!isId(playerId)) return "ok";
+  const typed = input.guardianEmail?.trim();
+  const guardian = typed === undefined ? undefined : typed === "" ? null : cleanGuardianEmail(typed);
+  const badEmail = Boolean(typed) && !guardian;
   await database
     .update(players)
     .set({
@@ -68,10 +82,41 @@ export async function updatePlayer(teamId: string, playerId: string, input: { na
       jersey: cleanJersey(input.jersey),
       positions: cleanPositions(input.positions),
       ...(input.grade === undefined ? {} : { classYear: classYearFrom(input.grade, today) }),
+      ...(guardian === undefined || badEmail ? {} : { guardianEmail: guardian }),
     })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
-  // name and class year are the kid's, the same on every team of the program
+  // name, class year and parent email are the kid's, the same on every team of the program
   await syncPerson(teamId, playerId, database);
+  if (guardian) await guardianToAccount(teamId, playerId, database);
+  return badEmail ? "bad_email" : "ok";
+}
+
+/**
+ * A kid made their account before the roster had a parent email, so they typed
+ * one. The coach checks it and confirms it: it becomes the roster's. Returns
+ * false when there's nothing to confirm.
+ */
+export async function confirmTypedGuardian(teamId: string, playerId: string, database: Db = db): Promise<boolean> {
+  if (!isId(playerId)) return false;
+  const [row] = await database
+    .select({ typed: users.guardianEmail })
+    .from(players)
+    .innerJoin(users, eq(users.id, players.userId))
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId), isNull(players.guardianEmail)));
+  const email = cleanGuardianEmail(row?.typed);
+  if (!email) return false;
+  await database.update(players).set({ guardianEmail: email }).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await syncPerson(teamId, playerId, database);
+  return true;
+}
+
+/** The roster's parent email goes on the player's account too, where password resets are sent. */
+async function guardianToAccount(teamId: string, playerId: string, database: Db) {
+  const [row] = await database
+    .select({ userId: players.userId, email: players.guardianEmail })
+    .from(players)
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (row?.userId && row.email) await setAccountGuardian(row.userId, row.email, database);
 }
 
 /**

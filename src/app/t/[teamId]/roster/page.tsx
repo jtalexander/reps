@@ -12,6 +12,7 @@ import {
   addPlayersAction,
   bulkRosterAction,
   cancelInviteAction,
+  confirmGuardianAction,
   deletePlayerAction,
   inviteEveryoneAction,
   makeInviteAction,
@@ -46,7 +47,7 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
   const sp = await searchParams;
   const asked = Number(one(sp.season));
   const status0 = one(sp.status);
-  const filter: RosterFilter = { q: one(sp.q), grade: one(sp.grade), position: one(sp.pos), status: status0 in STATUS_LABEL ? (status0 as AccountStatus) : "", also: one(sp.also) };
+  const filter: RosterFilter = { q: one(sp.q), grade: one(sp.grade), position: one(sp.pos), status: status0 in STATUS_LABEL ? (status0 as AccountStatus) : "", also: one(sp.also), parent: one(sp.parent) };
   const access = await getAccess(teamId);
   const { team } = access;
   const canEdit = access.can("roster.manage");
@@ -74,11 +75,13 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
   const unknownFor = new Map(problems.flatMap((x) => (x.kind === "unknown_position" ? [[x.player.id, x.positions] as const] : [])));
   const grades = [...new Set(list.map((p) => gradeOf(p.classYear, today)).filter((g): g is number => g !== null && g >= 1 && g <= 12))].sort((a, b) => a - b);
   const positions = [...new Set([...letters, ...list.flatMap((p) => p.positions)])].sort();
-  const query = new URLSearchParams(Object.entries({ q: filter.q, grade: filter.grade, pos: filter.position, also: filter.also }).filter(([, v]) => v) as Array<[string, string]>);
-  const filtering = Boolean(filter.q || filter.grade || filter.position || filter.status || filter.also);
+  const query = new URLSearchParams(Object.entries({ q: filter.q, grade: filter.grade, pos: filter.position, also: filter.also, parent: filter.parent }).filter(([, v]) => v) as Array<[string, string]>);
+  const filtering = Boolean(filter.q || filter.grade || filter.position || filter.status || filter.also || filter.parent);
   const n = Number(one(sp.n)) || 0;
   const flash =
-    sp.added !== undefined
+    sp.email === "bad"
+      ? "That parent email doesn't look right, so it wasn't saved. Everything else was."
+      : sp.added !== undefined
       ? `Added ${one(sp.added)} ${one(sp.added) === "1" ? "player" : "players"}.${sp.cut ? ` ${one(sp.cut)} more lines were past the ${LINES_MAX}-player limit and left out: add them in a second paste.` : ""}`
       : sp.bulk === "none"
         ? "Tick at least one player first."
@@ -137,6 +140,7 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
             <Select name="grade" label="Grade" value={filter.grade} options={[...grades.map((g) => [String(g), gradeLabel(g)] as [string, string]), ["none", "Not set"]]} />
             <Select name="pos" label="Position" value={filter.position} options={positions.map((p) => [p, p] as [string, string])} />
             <Select name="status" label="Account" value={filter.status} options={Object.entries(STATUS_LABEL) as Array<[string, string]>} />
+            <Select name="parent" label="Parent email" value={filter.parent} options={[["yes", "On file"], ["no", "Missing"]]} />
             {others.length > 0 && <Select name="also" label="Also on" value={filter.also} options={[...others.map((t) => [t.id, t.name] as [string, string]), ["none", "No other team"]]} />}
             <button className="btn btn-ghost">Show</button>
             {filtering && (
@@ -221,6 +225,10 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
                             <input name="positions" defaultValue={p.positions.join(" ")} className="input uppercase" placeholder="QB" />
                             {unknownFor.has(p.id) && <span className="mt-1 block text-xs text-bad">Not in any play or formation: {unknownFor.get(p.id)!.join(" ")}</span>}
                           </div>
+                          <div className="min-w-56 flex-1">
+                            <label className="label">Parent email</label>
+                            <input name="guardianEmail" type="email" defaultValue={p.guardianEmail ?? ""} className="input" placeholder="parent@example.com" autoComplete="off" />
+                          </div>
                           <button className="btn btn-ghost">Save</button>
                           <Link href={`/t/${teamId}/results/${p.id}`} className="btn btn-ghost">
                             Results
@@ -236,6 +244,14 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
                             Delete for good
                           </ConfirmButton>
                         </form>
+                        {!p.guardianEmail && accounts.get(p.id)?.guardianEmail && (
+                          <form action={confirmGuardianAction.bind(null, teamId, p.id)} className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm">
+                            <span>
+                              {p.name} typed <b>{accounts.get(p.id)!.guardianEmail}</b> as their parent&apos;s email. It isn&apos;t used for consent until you confirm it (or type the right one above).
+                            </span>
+                            <button className="btn btn-ghost text-sm">Confirm</button>
+                          </form>
+                        )}
                         {others.length > 0 && <TeamTicks teamId={teamId} personId={p.personId} others={others} on={onTeams.get(p.personId)} may={mayTick} />}
                         {accounts.has(p.id) ? (
                           <AccountControls teamId={teamId} playerId={p.id} playerName={p.name} username={accounts.get(p.id)!.username ?? ""} />
@@ -449,7 +465,7 @@ function RosterChecks({ problems, letters }: { problems: RosterProblem[]; letter
   return (
     <div className="card flex flex-col gap-1 p-4 text-sm">
       <p className="font-semibold">To fix</p>
-      <p className="text-muted">Film breakdown tells players apart by jersey number, and knows where they line up by their positions.</p>
+      <p className="text-muted">Film breakdown tells players apart by jersey number and knows where they line up by their positions; parents get links and consent requests at the email on the roster.</p>
       <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
         {shared.slice(0, 8).map((x) => (
           <li key={`n${x.number}`}>
@@ -458,6 +474,13 @@ function RosterChecks({ problems, letters }: { problems: RosterProblem[]; letter
         ))}
         {shared.length > 8 && <li>{shared.length - 8} more numbers are worn by more than one player. Search a number below to see who.</li>}
         {problems.map((x) => (x.kind === "no_number" ? <li key="none">No number: {names(x.players)}.</li> : null))}
+        {problems.map((x) =>
+          x.kind === "no_guardian" ? (
+            <li key="parent">
+              No parent email: {names(x.players)}. Invite links, consent and password resets go to the parent email on the roster.
+            </li>
+          ) : null,
+        )}
         {unknown.length > 0 && (
           <li>
             Positions no play or formation uses ({unknownLetters.join(" ")}): {names(unknown.map((u) => u.player))}. Yours are {letters.join(" ")}. Filter by position below to fix them together.

@@ -219,6 +219,12 @@ export const players = pgTable(
      * the same on all of them; jersey and positions are per team.
      */
     personId: uuid().notNull().defaultRandom(),
+    /**
+     * The parent or guardian's email, entered by a coach (or read from the school's
+     * roster file): where invite links, consent requests and password resets go.
+     * Never the player's own email, and never set or changed by the player.
+     */
+    guardianEmail: text(),
     active: boolean().notNull().default(true),
     /** the account that claimed this roster spot (null = nobody yet); one account can hold a spot on several teams */
     userId: uuid().references(() => users.id, { onDelete: "set null" }),

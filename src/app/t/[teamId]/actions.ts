@@ -14,7 +14,7 @@ import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTit
 import { cancelInvites, createInvite, inviteEveryone } from "@/shared/roster/invites";
 import { renameProgram, setOnTeam } from "@/shared/roster/program";
 import { LINES_MAX, linesPastLimit } from "@/shared/roster/rules";
-import { listRoster, removePlayers } from "@/shared/roster/server";
+import { confirmTypedGuardian, listRoster, removePlayers } from "@/shared/roster/server";
 import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
@@ -271,7 +271,21 @@ export async function addPlayersAction(teamId: string, fd: FormData): Promise<vo
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_updated");
-  await updatePlayer(teamId, playerId, { name: String(fd.get("name") ?? ""), jersey: String(fd.get("jersey") ?? ""), positions: String(fd.get("positions") ?? ""), grade: String(fd.get("grade") ?? "") });
+  const result = await updatePlayer(teamId, playerId, {
+    name: String(fd.get("name") ?? ""),
+    jersey: String(fd.get("jersey") ?? ""),
+    positions: String(fd.get("positions") ?? ""),
+    grade: String(fd.get("grade") ?? ""),
+    guardianEmail: String(fd.get("guardianEmail") ?? ""),
+  });
+  revalidatePath(`/t/${teamId}/roster`);
+  if (result === "bad_email") redirect(`/t/${teamId}/roster?email=bad`);
+}
+
+/** A parent email the player typed when making their account: the coach checks it and makes it the roster's. */
+export async function confirmGuardianAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.parent_email_confirmed", { playerId });
+  await confirmTypedGuardian(teamId, playerId);
   revalidatePath(`/t/${teamId}/roster`);
 }
 

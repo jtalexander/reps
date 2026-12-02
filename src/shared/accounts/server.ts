@@ -88,6 +88,9 @@ export async function claimSpot(teamId: string, playerId: string, userId: string
     .returning({ id: players.id });
   if (rows.length !== 1) return false;
   await claimProgramSpots(teamId, playerId, userId, database);
+  // the coach's parent email for this spot goes on the account, where resets are sent
+  const [roster] = await database.select({ email: players.guardianEmail }).from(players).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (roster?.email) await setAccountGuardian(userId, roster.email, database);
   // a new team starts from the class year the player's other teams have, unless the coach already set one
   const [prior] = await database
     .select({ classYear: players.classYear })
@@ -124,6 +127,15 @@ async function claimProgramSpots(teamId: string, playerId: string, userId: strin
   }
 }
 
+/** The parent email on a player account, where password resets go. Set only by the server, from the roster. */
+export async function setAccountGuardian(userId: string, email: string, database: Db = db): Promise<void> {
+  if (!looksLikeEmail(email)) return;
+  await database
+    .update(users)
+    .set({ guardianEmail: normalizeEmail(email) })
+    .where(and(eq(users.id, userId), eq(users.kind, "player")));
+}
+
 export interface NewPlayerAccount {
   teamId: string;
   playerId: string;
@@ -141,7 +153,6 @@ export interface NewPlayerAccount {
 export async function createPlayerAccount(input: NewPlayerAccount, database: Db = db): Promise<{ userId: string }> {
   const problem = usernameProblem(input.username) ?? passwordProblem(input.password);
   if (problem) throw new AccountError(problem);
-  if (!looksLikeEmail(input.guardianEmail)) throw new AccountError("Enter a parent or guardian's email address.");
   const username = normalizeUsername(input.username);
 
   const [spot] = await database
@@ -150,6 +161,9 @@ export async function createPlayerAccount(input: NewPlayerAccount, database: Db 
     .innerJoin(teams, eq(teams.id, players.teamId))
     .where(and(eq(players.teamId, input.teamId), eq(players.id, input.playerId), eq(players.active, true)));
   if (!spot) throw new AccountError("That player isn't on the roster. Ask your coach.");
+  // the parent email the coach has on file wins: a player never sets their own parent's address
+  input = { ...input, guardianEmail: spot.player.guardianEmail ?? input.guardianEmail };
+  if (!looksLikeEmail(input.guardianEmail)) throw new AccountError("Enter a parent or guardian's email address.");
   if (spot.player.userId) throw new AccountError("Someone already made an account for that name. If it's you, sign in. If it isn't, tell your coach.");
   if (await usernameTaken(username, database)) throw new AccountError("That username is taken. Try another one.");
 

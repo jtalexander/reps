@@ -7,6 +7,12 @@ import { claimWithInviteAction, createAccountFromInviteAction } from "./actions"
 
 export const metadata = { title: "Join your team" };
 
+/** "parent.smith@example.com" -> "pa••••@example.com": enough for a family to recognise it, not enough to read it off a shared screen. */
+function maskEmail(email: string): string {
+  const [user = "", domain = ""] = email.split("@");
+  return `${user.slice(0, 2)}${"•".repeat(Math.max(2, Math.min(6, user.length - 2)))}@${domain}`;
+}
+
 const WHY: Record<string, string> = {
   unknown: "This link doesn't work. Check that you copied all of it, or ask your coach for your link.",
   used: "This link was already used to make an account. Sign in with your username, or ask your coach if that wasn't you.",
@@ -97,13 +103,22 @@ export default async function Invite({ params, searchParams }: PageProps<"/i/[co
           </label>
           <input id="password" name="password" type="password" className="input" minLength={PASSWORD_MIN} autoComplete="new-password" required />
         </div>
-        <div>
-          <label className="label" htmlFor="guardianEmail">
-            A parent or guardian&apos;s email
-          </label>
-          <input id="guardianEmail" name="guardianEmail" type="email" className="input" defaultValue={text(g)} autoComplete="off" required />
-          <p className="mt-1 text-xs text-muted">Not yours. We tell them you joined, and it&apos;s where a password reset goes if you forget yours.</p>
-        </div>
+        {player.guardianEmail ? (
+          <div>
+            <p className="label">A parent or guardian&apos;s email</p>
+            <p className="text-sm">
+              Your coach has <b>{maskEmail(player.guardianEmail)}</b> on file. We tell them you joined, and it&apos;s where a password reset goes. Only your coach can change it.
+            </p>
+          </div>
+        ) : (
+          <div>
+            <label className="label" htmlFor="guardianEmail">
+              A parent or guardian&apos;s email
+            </label>
+            <input id="guardianEmail" name="guardianEmail" type="email" className="input" defaultValue={text(g)} autoComplete="off" required />
+            <p className="mt-1 text-xs text-muted">Not yours. We tell them you joined, and it&apos;s where a password reset goes. Your coach checks it.</p>
+          </div>
+        )}
         {dup === "1" && (
           <div className="flex flex-col gap-2 rounded-lg bg-bad-bg px-3 py-2 text-sm">
             <p>

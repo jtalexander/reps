@@ -11,7 +11,7 @@ import { emailConfigured, sendEmail } from "@/lib/email";
 import { appBaseUrl } from "@/lib/auth";
 import { NotAllowed, requirePermission } from "@/shared/access/server";
 import type { Permission } from "@/shared/access/permissions";
-import { rosterAccounts } from "@/shared/accounts/server";
+import { rosterPlayer } from "@/shared/roster/server";
 import { category, dateOrNull, heightIn, num, planItems, text, workoutResults } from "@/prospect/forms";
 import { GROUPS, type Group } from "@/prospect/publish";
 import { addCamp, addHighlight, removeCamp, removeHighlight, updateCamp } from "@/prospect/server/extras";
@@ -51,7 +51,8 @@ export async function saveProfileAction(teamId: string, playerId: string, fd: Fo
 export async function requestConsentAction(teamId: string, playerId: string) {
   await act(teamId, "prospect.publish", "prospect.consent_requested", { playerId }, `/${playerId}#public`, async (access) => {
     const token = await requestConsent(teamId, playerId, access.user);
-    const guardian = (await rosterAccounts(teamId)).get(playerId)?.guardianEmail;
+    // only the parent email a coach put on the roster: never one a player typed, so a player can't consent for himself
+    const guardian = (await rosterPlayer(teamId, playerId))?.guardianEmail;
     if (guardian && emailConfigured())
       await sendEmail({
         to: guardian,
