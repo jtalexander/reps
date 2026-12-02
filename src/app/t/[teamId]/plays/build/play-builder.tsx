@@ -9,7 +9,8 @@ import type { RouteTree } from "@/domain/route-tree";
 import { emptyPlay, flipPlay, isLineman, isPassFamily, PLAY_TYPES, type Line, type PlayData, type Player, type Point } from "@/domain/play";
 import { ROUTES } from "@/domain/routes";
 import { applyStroke, matchRoute, simplify } from "@/domain/sketch";
-import { safeCall } from "@/lib/safe-call";
+import { safeCall, type ActionResult } from "@/lib/safe-call";
+import type { NameGuess } from "@/teach/name-drawing";
 import { addToPlanAction } from "../../gameplan/actions";
 import { saveFormationAction } from "../../actions";
 import { drawPlayAction, lineupForAction, nameDrawingAction, readAheadAction, saveBuiltPlayAction } from "../../actions";
@@ -79,6 +80,15 @@ export function PlayBuilder(props: {
   formationMode?: { id?: string; name: string } | null;
   /** drawn for this game plan: saving adds it there */
   planId?: string | null;
+  /** save somewhere other than the team's playbook (an opponent's scout playbook), then go to `doneHref` */
+  save?: (playId: string | null, data: PlayData) => Promise<ActionResult<{ playId: string }>>;
+  doneHref?: string;
+  /** name the drawing some other way (an opponent's play: our words where they fit, a plain name where they don't) */
+  nameWith?: (data: PlayData) => Promise<ActionResult<{ guess: NameGuess }>>;
+  /** suggest a name as soon as the builder opens (a lineup that came from film) */
+  nameAtStart?: boolean;
+  /** an opponent's lineup: no saving it into our own formations */
+  hideSaveFormation?: boolean;
 }) {
   const router = useRouter();
   const [data, setData] = useState<PlayData>(() => props.start ?? { ...emptyPlay(), players: blankLineup(props.naming) });
@@ -246,7 +256,7 @@ export function PlayBuilder(props: {
   const [pen, setPen] = useState<Line>({ style: "solid", end: "arrow" });
   const typeGuess = useRef<PlayData["play_type"] | null>(null);
   const [drawNote, setDrawNote] = useState<string | null>(null);
-  const [sketched, setSketched] = useState(0);
+  const [sketched, setSketched] = useState(props.nameAtStart ? 1 : 0);
   const [nameNote, setNameNote] = useState<{ lines: string[]; same: { id: string; name: string } | null } | null>(null);
   // the team's route numbers: "4 (Curl)"
   const tree = props.routeTree?.numbered ? props.routeTree.routes : [];
@@ -357,11 +367,12 @@ export function PlayBuilder(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const nameWith = props.nameWith;
   useEffect(() => {
     if (!sketched) return;
     let stale = false;
     const t = setTimeout(async () => {
-      const r = await safeCall(() => nameDrawingAction(props.teamId, dataRef.current), "Naming the play");
+      const r = await safeCall(() => (nameWith ? nameWith(dataRef.current) : nameDrawingAction(props.teamId, dataRef.current)), "Naming the play");
       if (stale || !r.ok) return;
       const g = r.guess;
       const fill: Partial<Parts> = {};
@@ -377,7 +388,7 @@ export function PlayBuilder(props: {
       stale = true;
       clearTimeout(t);
     };
-  }, [sketched, props.teamId]);
+  }, [sketched, props.teamId, nameWith]);
 
   const me = data.players.find((p) => p.id === sel) ?? null;
   const set = (fn: (d: PlayData) => PlayData) => setData((d) => fn(d));
@@ -466,6 +477,14 @@ export function PlayBuilder(props: {
     setFMsg(`Saved ${r.formation.name}. Picking it lines everyone up just like this.`);
   };
 
+  // Save was tapped with no name yet: say so where the coach is looking, and take them to the name box
+  const [nameAsked, setNameAsked] = useState(false);
+  const needName = () => {
+    setNameAsked(true);
+    const box = document.getElementById("play-name");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -484,9 +503,10 @@ export function PlayBuilder(props: {
       play.blocking = { ...play.blocking, front: main, drawn: false };
       play.players = applyBlocking(play, play.blocking, main);
     }
-    const r = await safeCall(() => saveBuiltPlayAction(props.teamId, props.playId, play), "Saving");
+    const r = await safeCall(() => (props.save ? props.save(props.playId, play) : saveBuiltPlayAction(props.teamId, props.playId, play)), "Saving");
     setBusy(false);
     if (!r.ok) return setMsg(r.error);
+    if (props.doneHref) return router.push(props.doneHref);
     // drawn for a game plan: it goes into the plan, and back to the plan
     if (props.planId) {
       await safeCall(() => addToPlanAction(props.teamId, props.planId!, r.playId), "Adding to the game plan");
@@ -515,7 +535,7 @@ export function PlayBuilder(props: {
           <Pick label="Direction" value={parts.dir} options={["RIGHT", "LEFT"]} onChange={(v) => setParts({ ...parts, dir: v })} free={false} />
           <Pick label="Tag" value={parts.tag} options={words(n?.formation_tags)} onChange={(v) => setParts({ ...parts, tag: v })} />
         </div>
-        {!fm && (
+        {!fm && !props.hideSaveFormation && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button className="underline disabled:opacity-40" disabled={busy || !formationName} onClick={() => saveFormation(true)} title={formationName ? "" : "Pick the formation first"}>
               Save this lineup as {formationName || "a formation"}
@@ -605,7 +625,7 @@ export function PlayBuilder(props: {
         )}
         <label className="flex flex-col gap-1 text-xs">
           {fm ? "The formation's name" : <>The play&apos;s name {built && !ownName ? "(built from the parts above; type to change it)" : ""}</>}
-          <input className="input text-base font-semibold" value={ownName || built} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. SPREAD RIGHT ZIP, VEER RIGHT" />
+          <input id="play-name" className={`input text-base font-semibold ${nameAsked && !name ? "border-warn" : ""}`} value={ownName || built} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. SPREAD RIGHT ZIP, VEER RIGHT" />
         </label>
       </section>
 
@@ -911,10 +931,10 @@ export function PlayBuilder(props: {
             </>
           ) : (
             <>
-              <button className="btn btn-primary" disabled={busy || !name} onClick={save}>
+              <button className="btn btn-primary" disabled={busy} onClick={name ? save : needName}>
                 {busy ? "Saving…" : props.playId ? "Save changes" : "Save play"}
               </button>
-              <span className="text-sm text-muted">{msg ?? (name ? name : "Give the play a name first.")}</span>
+              <span className={`text-sm ${nameAsked && !name && !msg ? "font-semibold text-warn" : "text-muted"}`}>{msg ?? (name ? name : nameAsked ? "This play needs a name before it can be saved. Type one in the name box." : "Give the play a name first.")}</span>
             </>
           )}
         </div>

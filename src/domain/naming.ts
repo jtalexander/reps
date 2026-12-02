@@ -6,6 +6,15 @@
  */
 import { z } from "zod";
 
+/** How a staff calls the strong side of a formation. */
+export const STRENGTH_CALLS = ["receivers", "tight_end", "unknown"] as const;
+export type StrengthCall = (typeof STRENGTH_CALLS)[number];
+export const STRENGTH_CALL_LABEL: Record<StrengthCall, string> = {
+  receivers: "The side with more receivers",
+  tight_end: "The tight end's side",
+  unknown: "Not set",
+};
+
 export const WordSchema = z.object({
   word: z.string().describe("the word or number exactly as the playbook writes it, e.g. 'TRIPS', 'ZIP', 'JET', '7'"),
   means: z.string().describe("what it tells the players, in the coach's words, one or two short sentences"),
@@ -47,6 +56,11 @@ export const NamingSchema = z.object({
   blitzes: z.array(WordSchema).default([]),
   /** older drafts don't have it */
   route_tree: z.array(RouteTreeWordSchema).optional(),
+  /** how this staff calls the strong side; read from the playbook with the rest, confirmed by the coach (older drafts don't have it) */
+  strength_call: z
+    .enum(STRENGTH_CALLS)
+    .optional()
+    .describe("how this playbook decides a formation's strong side: 'tight_end' if strength is the tight end's side, 'receivers' if it is the side with more receivers, 'unknown' if the playbook doesn't show it"),
 });
 export type Naming = z.infer<typeof NamingSchema>;
 

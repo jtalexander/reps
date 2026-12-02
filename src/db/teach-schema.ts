@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Fact, DiagramRegion, QuestionData, QuestionImage } from "@/teach/types";
 import type { Diagram } from "@/library/types";
-import { players, teams, uploadPages, uploads, users } from "./schema";
+import { players, plays, teams, uploadPages, uploads, users } from "./schema";
 
 const id = () => uuid().primaryKey().defaultRandom();
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -336,4 +336,37 @@ export const aiUsage = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ai_usage_team_time").on(t.teamId, t.createdAt)],
+);
+
+/**
+ * A picture or short video a coach uploads to teach something: a concept
+ * (attached to a topic) or a signal for a play call. Stored in pieces of at
+ * most 4 MB so no single request or response is large. Private to the team:
+ * served only to its coaches and its signed-in players.
+ */
+export const teachMedia = pgTable(
+  "teach_media",
+  {
+    id: id(),
+    teamId: team(),
+    kind: text().$type<"image" | "video">().notNull(),
+    /** what it teaches: a concept (see topicId) or a signal */
+    purpose: text().$type<"concept" | "signal">().notNull(),
+    title: text().notNull(),
+    /** a signal: the call, formation or word it means. A concept: a line of explanation. */
+    caption: text().notNull().default(""),
+    topicId: uuid().references(() => topics.id, { onDelete: "cascade" }),
+    /** the play it belongs to: that play's signal, or a picture or video of how to run it (null = not about one play) */
+    playId: uuid().references(() => plays.id, { onDelete: "cascade" }),
+    contentType: text().notNull(),
+    bytes: integer().notNull().default(0),
+    /** how many stored pieces make up the file */
+    parts: integer().notNull().default(0),
+    /** "uploading" until every piece has arrived; players only ever see "ready" */
+    status: text().$type<"uploading" | "ready">().notNull().default("uploading"),
+    sort: integer().notNull().default(0),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("teach_media_team").on(t.teamId, t.purpose), index("teach_media_topic").on(t.topicId), index("teach_media_play").on(t.playId)],
 );

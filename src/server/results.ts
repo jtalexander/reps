@@ -4,6 +4,12 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { answers, players, plays } from "@/db/schema";
 
+/**
+ * Credit earned: 1 for a right answer, 0 for a wrong one, and the part
+ * earned on a drawn play. 5 right out of 10 is 50%.
+ */
+const CREDIT = sql<number>`coalesce(sum(coalesce(${answers.score}, case when ${answers.correct} then 1 else 0 end)), 0)::float`;
+
 export async function completeness(teamId: string, database: Db = db) {
   const [r] = await database
     .select({
@@ -28,7 +34,7 @@ export async function resultsByPlay(teamId: string, sinceDays?: number, database
       playId: answers.playId,
       name: plays.name,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       players: sql<number>`count(distinct ${answers.playerId})::int`,
       playersMissing: sql<number>`count(distinct ${answers.playerId}) filter (where not ${answers.correct})::int`,
     })
@@ -46,7 +52,7 @@ export async function resultsByType(teamId: string, playerId?: string, database:
     .select({
       quizType: answers.quizType,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       avgMs: sql<number>`avg(${answers.responseMs})::int`,
     })
     .from(answers)
@@ -61,7 +67,7 @@ export async function resultsByPlayer(teamId: string, database: Db = db) {
       name: players.name,
       positions: players.positions,
       total: sql<number>`count(${answers.id})::int`,
-      correct: sql<number>`count(${answers.id}) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
       avgMs: sql<number>`coalesce(avg(${answers.responseMs}), 0)::int`,
       lastAt: sql<Date | null>`max(${answers.createdAt})`,
     })
@@ -79,7 +85,7 @@ export async function playerPlayResults(teamId: string, playerId: string, databa
       name: plays.name,
       quizType: answers.quizType,
       total: sql<number>`count(*)::int`,
-      correct: sql<number>`count(*) filter (where ${answers.correct})::int`,
+      correct: CREDIT,
     })
     .from(answers)
     .innerJoin(plays, eq(plays.id, answers.playId))
@@ -89,3 +95,19 @@ export async function playerPlayResults(teamId: string, playerId: string, databa
 }
 
 export const pct = (c: number, t: number) => (t ? Math.round((c / t) * 100) : null);
+
+/**
+ * The team's quiz score by week, oldest first, for the last `weeks` weeks
+ * (weeks with no answers are left out). Credit as everywhere else: a drawn
+ * play can earn part of a point.
+ */
+export async function scoreByWeek(teamId: string, weeks = 6, database: Db = db) {
+  const since = new Date(Date.now() - weeks * 7 * 86_400_000);
+  const week = sql<Date>`date_trunc('week', ${answers.createdAt})`;
+  return database
+    .select({ week, total: sql<number>`count(*)::int`, correct: CREDIT })
+    .from(answers)
+    .where(and(eq(answers.teamId, teamId), gte(answers.createdAt, since)))
+    .groupBy(week)
+    .orderBy(week);
+}

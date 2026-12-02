@@ -7,7 +7,7 @@ import { applyCoverage, blankDefense, frontAgainst, callName, coverageOf, DEF_FR
 import type { Naming } from "@/domain/naming";
 import { DEF_ASSIGNMENT_TYPES, isLineman, type Line, type PlayData, type Player, type Point } from "@/domain/play";
 import { simplify } from "@/domain/sketch";
-import { safeCall } from "@/lib/safe-call";
+import { safeCall, type ActionResult } from "@/lib/safe-call";
 import { addToPlanAction } from "../../gameplan/actions";
 import { saveBuiltPlayAction } from "../../actions";
 import { blankLineup, mk, PenGroup, Pick } from "./play-builder";
@@ -37,7 +37,7 @@ function offense(kind: string, n: Naming | null): Player[] {
  * the usual ones) and Reps lines the defenders up and gives them their jobs;
  * drag anyone, draw lines, tap a defender to change his job.
  */
-export function DefenseBuilder(props: { teamId: string; naming: Naming | null; start: PlayData | null; playId: string | null; formations?: Array<{ id: string; name: string; players: Player[] }>; planId?: string | null }) {
+export function DefenseBuilder(props: { teamId: string; naming: Naming | null; start: PlayData | null; playId: string | null; formations?: Array<{ id: string; name: string; players: Player[] }>; planId?: string | null; save?: (playId: string | null, data: PlayData) => Promise<ActionResult<{ playId: string }>>; doneHref?: string }) {
   const router = useRouter();
   const n = props.naming;
   const [against, setAgainst] = useState("2x2");
@@ -102,7 +102,7 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
 
   const setPlayer = (id: string, patch: Partial<Player>, coalesce = false) =>
     commit({ data: { ...data, players: data.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) } }, coalesce);
-  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null });
+  const setDef = (p: Player, patch: Partial<NonNullable<Player["def"]>>) => setPlayer(p.id, { def: { gap: null, zone: null, man: null, technique: null, ...p.def, ...patch }, path: null, line: null });
   const me = data.players.find((p) => p.id === sel) ?? null;
   const receivers = vs.filter((p) => !isLineman(p.id) && p.id !== "QB");
 
@@ -140,13 +140,13 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
       job = { assignment_type: "gap", def: { gap: nearestGap(), zone: null, man: null, technique: null } };
       said = `${id}: gap`;
     }
-    setPlayer(id, { ...job, path: rel });
+    setPlayer(id, { ...job, path: rel, line: { ...pen } });
     setSel(id);
     setNote(`Got it: ${said}. Change his job below if that's not it.`);
   };
 
   const deleteLine = (l: LineRef) => {
-    setPlayer(l.id, { assignment_type: "unknown", def: null, path: null });
+    setPlayer(l.id, { assignment_type: "unknown", def: null, path: null, line: null });
     setLine(null);
   };
   const keys = useRef({ undo, deleteLine, line });
@@ -169,6 +169,14 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Save was tapped with no name yet: say so where the coach is looking, and take them to the name box
+  const [nameAsked, setNameAsked] = useState(false);
+  const needName = () => {
+    setNameAsked(true);
+    const box = document.getElementById("play-name");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -179,9 +187,10 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
       defense: { front: parts.front || null, coverage: parts.coverage || null, stunt: parts.stunt || null, pressure: parts.pressure || null },
       formation: { ...data.formation, name: parts.front || "unknown" },
     };
-    const r = await safeCall(() => saveBuiltPlayAction(props.teamId, props.playId, play), "Saving");
+    const r = await safeCall(() => (props.save ? props.save(props.playId, play) : saveBuiltPlayAction(props.teamId, props.playId, play)), "Saving");
     setBusy(false);
     if (!r.ok) return setMsg(r.error);
+    if (props.doneHref) return router.push(props.doneHref);
     // drawn for a game plan: it goes into the plan, and back to the plan
     if (props.planId) {
       await safeCall(() => addToPlanAction(props.teamId, props.planId!, r.playId), "Adding to the game plan");
@@ -239,7 +248,7 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
         )}
         <label className="flex flex-col gap-1 text-xs">
           The call&apos;s name {!ownName && name ? "(built from the parts above; type to change it)" : ""}
-          <input className="input text-base font-semibold" value={ownName || name} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. 4-3 OVER, COVER 3" />
+          <input id="play-name" className={`input text-base font-semibold ${nameAsked && !name ? "border-warn" : ""}`} value={ownName || name} onChange={(e) => setOwnName(e.target.value)} placeholder="e.g. 4-3 OVER, COVER 3" />
         </label>
       </section>
 
@@ -261,10 +270,22 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
             <PenGroup
               label="Line"
               value={pen.style}
-              onChange={(style) => setPen({ style, end: style === "dotted" ? "none" : "arrow" })}
+              onChange={(style) => setPen({ ...pen, style })}
               options={[
                 ["solid", "Solid (rush, blitz, drop)", <path key="s" d="M2 6 H26" />],
                 ["dotted", "Dotted (man coverage)", <path key="d" d="M2 6 H26" strokeDasharray="3 2.5" />],
+              ]}
+            />
+          )}
+          {mode === "draw" && (
+            <PenGroup
+              label="End"
+              value={pen.end}
+              onChange={(end) => setPen({ ...pen, end })}
+              options={[
+                ["arrow", "Arrow", <path key="a" d="M2 6 H22 M18 2 L24 6 L18 10" />],
+                ["t", "T (stop, take on)", <path key="t" d="M2 6 H22 M22 1.5 V10.5" strokeWidth={2} />],
+                ["none", "None", <path key="n" d="M2 6 H24" />],
               ]}
             />
           )}
@@ -326,11 +347,11 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
           </div>
           <div className="flex flex-wrap gap-1">
             {DEF_ASSIGNMENT_TYPES.map((j) => (
-              <button key={j} onClick={() => setPlayer(me.id, { assignment_type: j, path: null })} className={`px-3 py-1.5 text-sm ${t === j ? "bg-brand text-brand-ink" : "border border-line"}`}>
+              <button key={j} onClick={() => setPlayer(me.id, { assignment_type: j, path: null, line: null })} className={`px-3 py-1.5 text-sm ${t === j ? "bg-brand text-brand-ink" : "border border-line"}`}>
                 {DEF_JOB_LABEL[j]}
               </button>
             ))}
-            <button onClick={() => setPlayer(me.id, { assignment_type: "unknown", def: null, path: null })} className={`px-3 py-1.5 text-sm ${!DEF_ASSIGNMENT_TYPES.includes(t as never) ? "bg-brand text-brand-ink" : "border border-line"}`}>
+            <button onClick={() => setPlayer(me.id, { assignment_type: "unknown", def: null, path: null, line: null })} className={`px-3 py-1.5 text-sm ${!DEF_ASSIGNMENT_TYPES.includes(t as never) ? "bg-brand text-brand-ink" : "border border-line"}`}>
               Nothing
             </button>
           </div>
@@ -368,10 +389,10 @@ export function DefenseBuilder(props: { teamId: string; naming: Naming | null; s
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <button className="btn btn-primary" disabled={busy || !name} onClick={save}>
+          <button className="btn btn-primary" disabled={busy} onClick={name ? save : needName}>
             {busy ? "Saving…" : props.playId ? "Save changes" : "Save call"}
           </button>
-          <span className="text-sm text-muted">{msg ?? (name ? name : "Pick a front first.")}</span>
+          <span className={`text-sm ${nameAsked && !name && !msg ? "font-semibold text-warn" : "text-muted"}`}>{msg ?? (name ? name : nameAsked ? "This call needs a name before it can be saved. Pick a front or type a name." : "Pick a front first.")}</span>
         </div>
       </div>
     </div>

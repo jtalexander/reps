@@ -38,13 +38,22 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
-// ---------- Better Auth (coaches) ----------
+// ---------- Better Auth (coaches, players, trainers) ----------
 export const users = pgTable("users", {
   id: id(),
   name: text().notNull(),
+  /** players have no email of their own: theirs is a placeholder that receives nothing (shared/accounts/rules.ts) */
   email: text().notNull().unique(),
   emailVerified: boolean().notNull().default(false),
   image: text(),
+  /** what players sign in with (lowercase); coaches may have none */
+  username: text().unique(),
+  /** the username as typed */
+  displayUsername: text(),
+  /** "player" accounts belong to minors: they can't start a team or coach one */
+  kind: text().$type<"staff" | "player" | "trainer">().notNull().default("staff"),
+  /** a player's parent or guardian: where password resets go, and who is asked for consent */
+  guardianEmail: text(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -108,7 +117,7 @@ export const teams = pgTable("teams", {
   level: text().$type<"youth" | "middle_school" | "high_school">().notNull().default("youth"),
   /** players type this to join; unique across the app */
   joinCode: text().notNull().unique(),
-  /** bumped when the coach resets the code: old player cookies stop working */
+  /** bumped when the coach resets the code (from before player accounts; nothing reads it now) */
   joinCodeVersion: integer().notNull().default(1),
   terms: jsonb().$type<Terms>().notNull().default(sql`'{}'::jsonb`),
   /** naming rules Reps drafted from the playbook (null until drafted) */
@@ -125,6 +134,8 @@ export const teams = pgTable("teams", {
   installName: text(),
   /** secret in the link that adds an assistant coach to the team (null = no link yet) */
   coachInviteCode: text().unique(),
+  /** the role a coach gets when they join through the invite link (never the head coach's) */
+  coachInviteRole: text().$type<"admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
   /** monthly AI cap in dollars, set by the Reps admin; AI stops when reached (null = the default cap) */
   aiBudgetUsd: integer(),
   /** whether Reps may run AI for this team: new teams wait for the Reps admin */
@@ -164,7 +175,10 @@ export const teamCoaches = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text().$type<"owner" | "coach">().notNull().default("coach"),
+    /** owner = head coach; see src/shared/access/permissions.ts for what each role may do */
+    role: text().$type<"owner" | "admin" | "coordinator" | "coach" | "viewer">().notNull().default("coach"),
+    /** what this coach does on the staff, in the team's words: "Offensive Coordinator", "RB Coach" (a label, not a permission) */
+    title: text().notNull().default(""),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] })],
@@ -177,16 +191,22 @@ export const players = pgTable(
     teamId: uuid()
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
-    /** first name + last initial; nothing else about the player is stored */
+    /** first name + last initial is enough */
     name: text().notNull(),
     jersey: text(),
     /** positions this player studies, in the coach's terms (QB, X, RB...) */
     positions: text().array().notNull().default(sql`'{}'::text[]`),
     active: boolean().notNull().default(true),
+    /** the account that claimed this roster spot (null = nobody yet); one account can hold a spot on several teams */
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("players_team_idx").on(t.teamId)],
+  (t) => [
+    index("players_team_idx").on(t.teamId),
+    index("players_user_idx").on(t.userId),
+    uniqueIndex("players_team_user").on(t.teamId, t.userId),
+  ],
 );
 
 // ---------- Playbook ingest ----------
@@ -380,6 +400,8 @@ export const answers = pgTable(
     questionId: text().notNull(),
     quizType: text().notNull(),
     correct: boolean().notNull(),
+    /** credit, 0 to 1, for answers that can be partly right (a drawn play); null = all or nothing, per `correct` */
+    score: real(),
     responseMs: integer().notNull(),
     createdAt: createdAt(),
   },

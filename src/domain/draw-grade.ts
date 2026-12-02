@@ -17,6 +17,8 @@ export interface DrawnAnswer {
 
 export interface DrawGrade {
   correct: boolean;
+  /** credit for the answer: 1 right, 0.5 the right job with one thing off (depth, or which way), 0 wrong */
+  score: number;
   /** one line for the player: what he drew against what it is */
   note: string;
 }
@@ -52,7 +54,7 @@ const side = (x: number) => (x > 0 ? "right" : "left");
 export function gradeDrawing(play: PlayData, playerId: string, answer: DrawnAnswer, opts: { flip?: boolean; routeLabel?: (key: string) => string } = {}): DrawGrade {
   const label = opts.routeLabel ?? ((k: string) => ROUTE_BY_KEY.get(k)?.label ?? k);
   const p = play.players.find((x) => x.id === playerId);
-  if (!p || answer.pts.length < 2) return { correct: false, note: "Draw your line from your spot." };
+  if (!p || answer.pts.length < 2) return { correct: false, score: 0, note: "Draw your line from your spot." };
   // the answer was drawn on the screen's picture: put it back the way the play is stored
   const pts = opts.flip ? answer.pts.map(([x, y]) => [-x, y] as Point) : answer.pts;
   const clear = { ...play, players: play.players.map((x) => (x.id === playerId ? { ...x, route: null, block: null, path: null, assignment_type: "unknown" as const } : x)) };
@@ -71,7 +73,7 @@ export function gradeDrawing(play: PlayData, playerId: string, answer: DrawnAnsw
     const named = def ? key : wantGuess?.key ?? null;
     const depth = typeof p.route.depth_yards === "number" ? p.route.depth_yards : def?.depth ?? wantGuess?.depth ?? null;
     const is = named ? `${depth && !NO_BREAK.has(named) ? `a ${depth}-yard ` : "a "}${label(named).toLowerCase()}` : "the route drawn in your playbook";
-    if (answer.pen.end === "t") return { correct: false, note: `That's a block. You run ${is}.` };
+    if (answer.pen.end === "t") return { correct: false, score: 0, note: `That's a block. You run ${is}.` };
     const sameBreak = (() => {
       // which way the route ends up going, compared on the field
       const a = lateral(rel);
@@ -79,18 +81,18 @@ export function gradeDrawing(play: PlayData, playerId: string, answer: DrawnAnsw
       return Math.abs(b) < 1 || Math.sign(a) === Math.sign(b);
     })();
     if (guess && named && family(guess.key) === family(named) && sameBreak) {
-      if (!depth || NO_BREAK.has(named) || Math.abs(guess.depth - depth) <= 2) return { correct: true, note: `Right: ${is}.` };
-      return { correct: false, note: `Your ${label(named).toLowerCase()} was at ${guess.depth}; it's ${is}.` };
+      if (!depth || NO_BREAK.has(named) || Math.abs(guess.depth - depth) <= 2) return { correct: true, score: 1, note: `Right: ${is}.` };
+      return { correct: false, score: 0.5, note: `Your ${label(named).toLowerCase()} was at ${guess.depth}; it's ${is}.` };
     }
-    if (guess && named && family(guess.key) === family(named) && !sameBreak) return { correct: false, note: `Right route, wrong way. It's ${is} breaking to the ${side(lateral(want))}.` };
+    if (guess && named && family(guess.key) === family(named) && !sameBreak) return { correct: false, score: 0.5, note: `Right route, wrong way. It's ${is} breaking to the ${side(lateral(want))}.` };
     // his own route (no standard name): close to the playbook's drawing
     if (!def) {
       const end = want[want.length - 1]!;
       const off = Math.hypot(end[0] - lateral(rel), end[1] - rel[rel.length - 1]![1]);
-      if (off <= Math.max(2.5, Math.hypot(end[0], end[1]) * 0.25) && sameBreak) return { correct: true, note: "Right: that's your route." };
+      if (off <= Math.max(2.5, Math.hypot(end[0], end[1]) * 0.25) && sameBreak) return { correct: true, score: 1, note: "Right: that's your route." };
     }
     const drew = guess ? `${guess.depth && !NO_BREAK.has(guess.key) ? `a ${guess.depth}-yard ` : "a "}${label(guess.key).toLowerCase()}` : "something Reps can't name";
-    return { correct: false, note: `You drew ${drew}; you run ${is}.` };
+    return { correct: false, score: 0, note: `You drew ${drew}; you run ${is}.` };
   }
 
   if (p.block) {
@@ -98,32 +100,32 @@ export function gradeDrawing(play: PlayData, playerId: string, answer: DrawnAnsw
     const type = p.block.type;
     const got = drawn.block?.type ?? null;
     const kind = type.replace("_", " ");
-    if (!drawn.block) return { correct: false, note: `You block on this play: ${kind}. End your line in a T.` };
-    if (type === "pass_pro") return got === "pass_pro" ? { correct: true, note: "Right: pass pro." } : { correct: false, note: "It's pass pro: set back and protect." };
+    if (!drawn.block) return { correct: false, score: 0, note: `You block on this play: ${kind}. End your line in a T.` };
+    if (type === "pass_pro") return got === "pass_pro" ? { correct: true, score: 1, note: "Right: pass pro." } : { correct: false, score: 0, note: "It's pass pro: set back and protect." };
     if (type === "pull") {
-      if (got !== "pull") return { correct: false, note: `You pull on this play, to the ${side(lateral(want))}.` };
-      return Math.sign(lateral(rel)) === Math.sign(lateral(want)) ? { correct: true, note: `Right: pull ${side(lateral(want))}.` } : { correct: false, note: `Right block, wrong way: pull to the ${side(lateral(want))}.` };
+      if (got !== "pull") return { correct: false, score: 0, note: `You pull on this play, to the ${side(lateral(want))}.` };
+      return Math.sign(lateral(rel)) === Math.sign(lateral(want)) ? { correct: true, score: 1, note: `Right: pull ${side(lateral(want))}.` } : { correct: false, score: 0.5, note: `Right block, wrong way: pull to the ${side(lateral(want))}.` };
     }
-    if (got === "pull") return { correct: false, note: `You don't pull here: ${kind} block.` };
+    if (got === "pull") return { correct: false, score: 0, note: `You don't pull here: ${kind} block.` };
     const wx = lateral(want);
     const dx = lateral(rel);
     const ok = Math.abs(wx) < 0.5 ? Math.abs(dx) < 1.5 : Math.sign(dx) === Math.sign(wx) && Math.abs(dx) >= 0.3;
-    if (ok) return { correct: true, note: `Right: ${kind} block.` };
-    return { correct: false, note: `${kind[0]!.toUpperCase()}${kind.slice(1)} block: ${Math.abs(wx) < 0.5 ? "straight ahead" : `step to the ${side(wx)}`}.` };
+    if (ok) return { correct: true, score: 1, note: `Right: ${kind} block.` };
+    return { correct: false, score: 0, note: `${kind[0]!.toUpperCase()}${kind.slice(1)} block: ${Math.abs(wx) < 0.5 ? "straight ahead" : `step to the ${side(wx)}`}.` };
   }
 
   if (p.assignment_type === "carry" || p.assignment_type === "fake") {
     const want = p.path!;
     const isFake = p.assignment_type === "fake";
-    if (answer.pen.end === "t") return { correct: false, note: isFake ? "Not a block: you fake, a dotted line." : "Not a block: you carry the ball." };
-    if (isFake !== (answer.pen.style === "dotted")) return { correct: false, note: isFake ? "You fake on this play: draw it dotted." : "You carry the ball: a solid line, not a fake." };
+    if (answer.pen.end === "t") return { correct: false, score: 0, note: isFake ? "Not a block: you fake, a dotted line." : "Not a block: you carry the ball." };
+    if (isFake !== (answer.pen.style === "dotted")) return { correct: false, score: 0, note: isFake ? "You fake on this play: draw it dotted." : "You carry the ball: a solid line, not a fake." };
     const wantHole = hole(from, want);
     const gotHole = hole(from, rel);
     const near = Math.abs(gotHole - wantHole) <= (isLineman(p.id) ? 1.5 : 2);
     const holeText = Math.abs(wantHole) < 1 ? "up the middle" : `${Math.abs(Math.round(wantHole))} yards to the ${side(wantHole)}`;
-    if (near) return { correct: true, note: `Right: ${isFake ? "fake" : "hit it"} ${holeText}.` };
-    return { correct: false, note: `You went ${Math.abs(gotHole) < 1 ? "up the middle" : `${Math.abs(Math.round(gotHole))} yards to the ${side(gotHole)}`}; it's ${holeText}.` };
+    if (near) return { correct: true, score: 1, note: `Right: ${isFake ? "fake" : "hit it"} ${holeText}.` };
+    return { correct: false, score: 0, note: `You went ${Math.abs(gotHole) < 1 ? "up the middle" : `${Math.abs(Math.round(gotHole))} yards to the ${side(gotHole)}`}; it's ${holeText}.` };
   }
-  return { correct: false, note: "Reps can't grade this one." };
+  return { correct: false, score: 0, note: "Reps can't grade this one." };
 }
 

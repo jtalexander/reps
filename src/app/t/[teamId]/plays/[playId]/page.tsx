@@ -1,3 +1,5 @@
+import { getAccess } from "@/shared/access/server";
+import { AttachedMedia } from "../../media/attached";
 import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -60,10 +62,12 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
 
   const looks = await playLooks(teamId, playId);
   const goodVs = looks && <GoodVs teamId={teamId} playId={playId} initial={looks} />;
+  const media = <AttachedMedia teamId={teamId} target={{ kind: "play", id: playId, name: play.name }} canEdit={(await getAccess(teamId)).can("playbook.edit")} />;
   if (isDefense(play.data))
     return (
       <div className="flex flex-col gap-4">
         <DefenseReview teamId={teamId} playId={playId} initial={play.data} status={play.status} cropUrl={cropUrl} nextId={nextNeeding?.id ?? null} />
+        {media}
         {goodVs}
       </div>
     );
@@ -86,6 +90,7 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
       built={isBuilt(play)}
     />
     {play.data.blocking && <BlockingView teamId={teamId} playId={playId} data={play.data} fronts={(await getBlocking(teamId)).fronts} />}
+    {media}
     {goodVs}
     </div>
   );

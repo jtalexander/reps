@@ -58,6 +58,36 @@ describe("coach tools", () => {
     expect((await c.listCoaches(t.id, db)).map((x) => x.role)).toEqual(["owner"]);
   });
 
+  it("an invite link gives the role the head coach picked, never the head coach's own", async () => {
+    const { createTeam } = await import("@/server/teams");
+    const c = await import("@/server/coaches");
+    const t = await createTeam(db, ownerId, "Invite roles", "youth");
+    const code = await c.newCoachInvite(t.id, db, "coordinator");
+    expect(await c.joinAsCoach(code, otherId, db)).toBe(t.id);
+    expect((await c.listCoaches(t.id, db)).map((x) => x.role)).toEqual(["owner", "coordinator"]);
+    await c.removeCoach(t.id, otherId, db);
+    // a role the link can't give falls back to assistant coach
+    const odd = await c.newCoachInvite(t.id, db, "owner" as never);
+    expect(await c.joinAsCoach(odd, otherId, db)).toBe(t.id);
+    expect((await c.listCoaches(t.id, db)).map((x) => x.role)).toEqual(["owner", "coach"]);
+    expect(c.asInviteRole("viewer")).toBe("viewer");
+    expect(c.asInviteRole("owner")).toBe("coach");
+  });
+
+  it("a coach's title is a label on their own team and changes nothing they can do", async () => {
+    const { createTeam } = await import("@/server/teams");
+    const c = await import("@/server/coaches");
+    const t = await createTeam(db, ownerId, "Titles", "youth");
+    const elsewhere = await createTeam(db, ownerId, "Titles elsewhere", "youth");
+    await c.joinAsCoach(await c.newCoachInvite(t.id, db), otherId, db);
+    await c.setCoachTitle(t.id, otherId, "  RB Coach  ", db);
+    // another team can't set it
+    await c.setCoachTitle(elsewhere.id, otherId, "Hijacked", db);
+    const row = (await c.listCoaches(t.id, db)).find((x) => x.userId === otherId)!;
+    expect(row).toMatchObject({ title: "RB Coach", role: "coach" });
+    expect((await c.listCoaches(t.id, db)).find((x) => x.userId === ownerId)!.title).toBe("");
+  });
+
   it("deletes a player and everything about them, only on their own team", async () => {
     const { createTeam } = await import("@/server/teams");
     const pd = await import("@/server/player-data");

@@ -107,6 +107,7 @@ export function applyCoverage(players: Player[], coverage: string | null, vs: Pl
     ...p,
     assignment_type: assignment_type as Player["assignment_type"],
     path: null,
+    line: null,
     def: { gap: null, zone: null, man: null, technique: null, ...def },
   });
   return players.map((p) => {
@@ -191,15 +192,26 @@ export interface DefLine {
   /** field points, from the defender */
   pts: Point[];
   style: "solid" | "dashed" | "dotted";
-  end: "arrow" | "none";
+  end: "arrow" | "t" | "none";
 }
 
-/** The line a defender's job draws: his own path when drawn, else the usual line for the job. */
+/** Where a zone's bubble sits and how big it is, matching the zones drawn for a coverage look. */
+export function zoneBubble(zone: string, at: Point): { x: number; y: number; rx: number; ry: number; label: string } {
+  const [rx, ry] = zone.startsWith("deep_") ? (zone === "deep_half" ? [10, 4] : [8, 4]) : zone === "flat" ? [6, 3] : [5, 3];
+  return { x: at[0], y: at[1], rx, ry, label: ZONE_LABEL[zone] ?? zone.replace(/_/g, " ") };
+}
+
+/** The line a defender's job draws: his own path when drawn (in the look the coach drew it), else the usual line for the job. */
 export function defLine(p: Player, data: Pick<PlayData, "vs">): DefLine | null {
   const t = String(p.assignment_type);
   const style: DefLine["style"] = t === "zone_drop" ? "dashed" : t === "man" || t === "spy" ? "dotted" : "solid";
   const from: Point = [p.x, p.y];
-  if (p.path && p.path.length >= 2) return { pts: p.path.map(([x, y]) => [p.x + x, p.y + y] as Point), style, end: t === "man" ? "none" : "arrow" };
+  if (p.path && p.path.length >= 2) {
+    const pts = p.path.map(([x, y]) => [p.x + x, p.y + y] as Point);
+    // a hand line keeps the ending the coach picked; one drawn before the choice existed keeps the old look
+    if (p.line) return { pts, style: p.line.style === "dotted" ? "dotted" : style === "dotted" ? "solid" : style, end: p.line.end };
+    return { pts, style, end: t === "man" ? "none" : "arrow" };
+  }
   const side = p.x < 0 ? -1 : 1;
   const vs = data.vs ?? [];
   const gap = p.def?.gap;

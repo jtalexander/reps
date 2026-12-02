@@ -56,7 +56,7 @@ describe("grading a drawn job", () => {
     expect(gradeDrawing(play, "X", { pts: line([-14, 0], [-14, 10], [-19, 10]), pen: arrow }).correct).toBe(true);
     expect(gradeDrawing(play, "X", { pts: line([-14, 0], [-14, 9], [-19, 9]), pen: arrow }).correct).toBe(true); // close enough
     const shallow = gradeDrawing(play, "X", { pts: line([-14, 0], [-14, 5], [-19, 5]), pen: arrow });
-    expect(shallow).toEqual({ correct: false, note: "Your out was at 5; it's a 10-yard out." });
+    expect(shallow).toMatchObject({ correct: false, note: "Your out was at 5; it's a 10-yard out." });
     expect(gradeDrawing(play, "X", { pts: line([-14, 0], [-14, 10], [-9, 10]), pen: arrow }).correct).toBe(false); // an in, not an out
     expect(gradeDrawing(play, "Z", { pts: line([14, 0], [14, 2], [10, 6]), pen: arrow }).correct).toBe(true);
     expect(gradeDrawing(play, "Z", { pts: line([14, 0], [14, 12], [8, 22]), pen: arrow }).note).toMatch(/You drew a .*post; you run a 2-yard slant/);

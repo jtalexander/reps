@@ -6,7 +6,8 @@ import { lookLabel } from "@/domain/matchups";
 import { COVERAGES, type Coverage, type PlayData } from "@/domain/play";
 import { getPlan, installNameFor, planPlays } from "@/server/game-plans";
 import { playbookPlays } from "@/server/playbook";
-import { requireCoach } from "@/server/teams";
+import { audit } from "@/shared/access/audit";
+import { getAccess } from "@/shared/access/server";
 import { getWristband } from "@/server/wristband";
 import { TYPE_LABEL } from "@/teach/install";
 import { PlaySvg } from "@/components/play-svg";
@@ -32,7 +33,21 @@ const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 export default async function Print({ params, searchParams }: PageProps<"/t/[teamId]/plays/print">) {
   const { teamId } = await params;
   const sp = await searchParams;
-  const { team } = await requireCoach(teamId);
+  const access = await getAccess(teamId);
+  // printing the playbook is a permission: a role without it can't open the print pages
+  if (!access.can("playbook.print"))
+    return (
+      <div className="card flex flex-col gap-3 p-6">
+        <h1 className="text-3xl">Printing is turned off for your role</h1>
+        <p className="max-w-prose text-sm text-muted">Your head coach decides which roles can print the playbook, call sheets and wristbands. Ask them to turn it on for yours, or to print it for you.</p>
+        <Link href={`/t/${teamId}/plays`} className="btn btn-ghost self-start">
+          Back to the playbook
+        </Link>
+      </div>
+    );
+  // opening the print page is on the record: it is how the playbook leaves the app
+  await audit(teamId, access.user, "install.print_opened");
+  const { team } = access;
   const format: Format = (FORMATS.map((f) => f[0]) as string[]).includes(String(sp.format)) ? (sp.format as Format) : "cards";
   const plan = typeof sp.plan === "string" ? await getPlan(teamId, sp.plan) : null;
 

@@ -9,6 +9,7 @@ import { playbookDrawings } from "@/teach/drawings";
 import { pageRefs } from "@/teach/page-images";
 import { approvedFor } from "@/teach/service";
 import { audienceOf } from "@/teach/types";
+import { Usage } from "../usage";
 
 export const metadata = { title: "My playbook" };
 
@@ -29,7 +30,8 @@ export default async function Pages({ searchParams }: PageProps<"/study/pages">)
   const current = ts.find((t) => t.id === topic) ?? ts[0];
   const drawings = current ? (await playbookDrawings(me.team.id)).filter((d) => d.topicId === current.id) : [];
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-5">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 lg:max-w-4xl lg:px-8 flex-col gap-4 px-4 py-5">
+      <Usage kind="plays" refId="pages" />
       <Link href="/study" className="text-sm text-muted underline">
         Back
       </Link>

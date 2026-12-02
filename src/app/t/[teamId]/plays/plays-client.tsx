@@ -106,28 +106,25 @@ export function PlaybookGrid({ teamId, rows, total }: { teamId: string; rows: Gr
           <span className="text-muted">Tick plays to add them to this week&apos;s install.</span>
         </div>
       )}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {rows.map((r) => {
           const on = sel.has(r.id);
           return (
-            <li key={r.id} className={`card flex h-full flex-col gap-2 p-2 ${on ? "border-brand bg-brand/10" : ""}`}>
-              <Link href={`/t/${teamId}/plays/${r.id}`} className="block">
-                <PlaySvg data={r.data} fit compact className="pointer-events-none block w-full border border-line" />
+            <li key={r.id} className={`card flex h-full flex-col overflow-hidden p-0 ${on ? "border-brand bg-brand/10" : "hover:border-ink"}`}>
+              <Link href={`/t/${teamId}/plays/${r.id}`} className="block border-b border-line">
+                <PlaySvg data={r.data} fit compact className="pointer-events-none block w-full" />
               </Link>
-              <div className="flex items-start gap-2 px-1">
-                {r.inInstall ? (
-                  <span className="mt-0.5 shrink-0 text-xs font-bold text-ok" title="In this week's install">
-                    ✓
-                  </span>
-                ) : (
-                  <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={on} onChange={() => toggle(r.id)} aria-label={`Add ${r.name} to the install`} />
-                )}
-                <div className="min-w-0 flex-1">
-                  <Link href={`/t/${teamId}/plays/${r.id}`} className="font-semibold hover:underline">
+              <div className="flex flex-1 items-start gap-2.5 px-3 pt-2.5 pb-3">
+                {!r.inInstall && <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={on} onChange={() => toggle(r.id)} aria-label={`Add ${r.name} to the install`} />}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <Link href={`/t/${teamId}/plays/${r.id}`} className="font-label text-base leading-tight font-semibold tracking-wide hover:text-brand">
                     {r.name}
                   </Link>
-                  <div className="text-xs text-muted">{r.tags}</div>
-                  {!r.approved && <div className="text-xs text-warn">Not approved yet</div>}
+                  {r.tags && <div className="text-xs text-muted">{r.tags}</div>}
+                  <div className="mt-0.5 flex flex-wrap gap-1.5">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.approved ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn"}`}>{r.approved ? "Approved" : "To check"}</span>
+                    {r.inInstall && <span className="rounded-full border border-brand px-2 py-0.5 text-xs font-semibold text-brand">In install</span>}
+                  </div>
                 </div>
               </div>
             </li>

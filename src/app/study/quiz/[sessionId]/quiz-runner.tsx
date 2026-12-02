@@ -74,7 +74,7 @@ export function QuizRunner({ sessionId, mode, questions }: { sessionId: string; 
   if (done) {
     const pct = score.total ? Math.round((score.right / score.total) * 100) : 0;
     return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 py-10 text-center">
+      <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-2xl flex-col items-center justify-center gap-4 px-4 py-10 text-center">
         <div className="text-6xl font-bold">{pct}%</div>
         <p className="text-muted">
           {score.right} of {score.total} right · {(score.ms / Math.max(1, score.total) / 1000).toFixed(1)}s per answer
@@ -92,7 +92,7 @@ export function QuizRunner({ sessionId, mode, questions }: { sessionId: string; 
   const diagramData = result?.reveal ?? q.play;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-4 py-4">
+    <main className="mx-auto flex w-full max-w-md flex-1 lg:max-w-2xl flex-col gap-3 px-4 py-4">
       <div className="flex items-center justify-between text-sm text-muted">
         <Link href="/study" className="underline">
           Quit
