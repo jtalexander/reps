@@ -3,7 +3,7 @@
  * when a player moves in the formation, move him in the plays drawn from it.
  */
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, type Db } from "@/db";
@@ -89,4 +89,21 @@ export async function playbookFormations(teamId: string, database: Db = db) {
     out.push({ id: r.id, name, data: r.data });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Every position letter the team uses: the players in its saved formations and
+ * in its plays, offense and defense. The roster checks a player's positions
+ * against these, so Breakdown can turn a jersey number into a spot.
+ */
+export async function positionLetters(teamId: string, database: Db = db): Promise<string[]> {
+  const fromPlays = await database.execute(sql`
+    select distinct p->>'id' as id
+    from ${plays} pl,
+      jsonb_array_elements(case when jsonb_typeof(pl.data->'players') = 'array' then pl.data->'players' else '[]'::jsonb end) p
+    where pl.team_id = ${teamId} and not pl.archived`);
+  const letters = new Set<string>();
+  for (const f of await listFormations(teamId, database)) for (const p of f.players) letters.add(p.id.toUpperCase());
+  for (const r of fromPlays.rows as Array<{ id: string | null }>) if (r.id) letters.add(r.id.toUpperCase());
+  return [...letters].sort();
 }

@@ -267,6 +267,34 @@
       "when": 1796039830146,
       "tag": "0037_shared_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796180658756,
+      "tag": "0038_roster_class_year",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796181633517,
+      "tag": "0039_player_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796183043445,
+      "tag": "0040_programs",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796215704979,
+      "tag": "0041_roster_guardian_email",
+      "breakpoints": true
     }
   ]
 }

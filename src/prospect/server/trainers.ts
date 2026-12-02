@@ -8,6 +8,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, players, teams, type Db } from "@/shared/db";
+import { rosterPlayer } from "@/shared/roster/server";
 import { cleanScopes, grantAllows, grantState, type TrainerAction } from "../grants";
 import type { Category } from "../metrics";
 import { prospectTrainerGrants } from "../db/schema";
@@ -27,12 +28,7 @@ export interface GrantInput {
 
 /** Give a trainer access to one player. Returns the secret for the trainer's invite link. */
 export async function createGrant(teamId: string, playerId: string, input: GrantInput, grantedBy: string, database: Db = db): Promise<string> {
-  const [player] = isId(playerId)
-    ? await database
-        .select({ id: players.id })
-        .from(players)
-        .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true)))
-    : [];
+  const player = await rosterPlayer(teamId, playerId, { activeOnly: true }, database);
   if (!player) throw new ProspectError("That player isn't on this team.");
   const trainerName = input.trainerName.trim().slice(0, 80);
   const scopes = cleanScopes(input.scopes);

@@ -111,8 +111,23 @@ export const verifications = pgTable(
 );
 
 // ---------- Teams ----------
+/**
+ * A school's (or club's) football program: the parent of its teams (Varsity, JV
+ * Blue, Freshman...). Every team has one; a single team is a program of one and
+ * never sees levels.
+ */
+export const programs = pgTable("programs", {
+  id: id(),
+  name: text().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const teams = pgTable("teams", {
   id: id(),
+  programId: uuid()
+    .notNull()
+    .references(() => programs.id, { onDelete: "cascade" }),
   name: text().notNull(),
   level: text().$type<"youth" | "middle_school" | "high_school">().notNull().default("youth"),
   /** players type this to join; unique across the app */
@@ -156,7 +171,7 @@ export const teams = pgTable("teams", {
   wristband: jsonb().$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [index("teams_program_idx").on(t.programId)]);
 
 /** People who run Reps itself: they see every team on /admin and turn AI on or off. */
 export const admins = pgTable("admins", {
@@ -196,6 +211,20 @@ export const players = pgTable(
     jersey: text(),
     /** positions this player studies, in the coach's terms (QB, X, RB...) */
     positions: text().array().notNull().default(sql`'{}'::text[]`),
+    /** graduation year ("Class of 2031"), set by coaches; the grade is worked out from it each school year */
+    classYear: integer(),
+    /**
+     * The kid this spot belongs to within the program: one kid on JV and Varsity
+     * has a spot on each team with the same person_id. Name and class year are kept
+     * the same on all of them; jersey and positions are per team.
+     */
+    personId: uuid().notNull().defaultRandom(),
+    /**
+     * The parent or guardian's email, entered by a coach (or read from the school's
+     * roster file): where invite links, consent requests and password resets go.
+     * Never the player's own email, and never set or changed by the player.
+     */
+    guardianEmail: text(),
     active: boolean().notNull().default(true),
     /** the account that claimed this roster spot (null = nobody yet); one account can hold a spot on several teams */
     userId: uuid().references(() => users.id, { onDelete: "set null" }),
@@ -205,6 +234,8 @@ export const players = pgTable(
   (t) => [
     index("players_team_idx").on(t.teamId),
     index("players_user_idx").on(t.userId),
+    index("players_person_idx").on(t.personId),
+    uniqueIndex("players_team_person").on(t.teamId, t.personId),
     uniqueIndex("players_team_user").on(t.teamId, t.userId),
   ],
 );

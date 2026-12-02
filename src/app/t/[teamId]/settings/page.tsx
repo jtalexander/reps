@@ -9,13 +9,16 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { asInviteRole, INVITE_ROLES, listCoaches } from "@/server/coaches";
 import { asRole, ROLE_HELP, ROLE_LABEL } from "@/shared/access/permissions";
-import { playerDataCounts } from "@/server/player-data";
+import { rosterCounts } from "@/shared/roster/server";
+import { programOf } from "@/shared/roster/program";
+import { teamsForUser } from "@/server/teams";
 import {
+  addProgramTeamAction,
+  renameProgramAction,
   deleteAllPlayersAction,
   newCoachInviteAction,
   setCoachTitleAction,
   removeCoachAction,
-  resetJoinCodeAction,
   saveRouteTreeAction,
   saveSettingsAction,
   stopCoachInviteAction,
@@ -41,7 +44,7 @@ function InviteRole({ value }: { value: (typeof INVITE_ROLES)[number] }) {
 
 export default async function Settings({ params, searchParams }: PageProps<"/t/[teamId]/settings">) {
   const { teamId } = await params;
-  const { deleted, routes } = await searchParams;
+  const { deleted, routes, added } = await searchParams;
   const { team, role, user } = await requireCoach(teamId);
   const terms = TermsSchema.parse(team.terms ?? {});
   const fromPlaybook = team.routeTree ? null : treeFromPlaybook(team.naming?.route_tree);
@@ -50,7 +53,9 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   // the head coach and admins manage the team
   const owner = role === "owner" || role === "admin";
   const coaches = await listCoaches(teamId);
-  const data = await playerDataCounts(teamId);
+  const data = await rosterCounts(teamId);
+  const program = await programOf(teamId);
+  const mine = new Set((await teamsForUser(user.id)).map((t) => t.id));
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
   const inviteUrl = team.coachInviteCode ? `${site}/coach/join/${team.coachInviteCode}` : null;
@@ -58,14 +63,6 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-4xl">Settings</h1>
-      <section className="card flex flex-col gap-2 p-4">
-        <h2 className="font-semibold">Join code</h2>
-        <p className="font-mono text-3xl font-bold tracking-[0.3em]">{team.joinCode}</p>
-        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it stops the old code from working for new players. Players who already made their account stay signed in; to take a player&apos;s access away, use the Roster.</p>
-        <form action={resetJoinCodeAction.bind(null, teamId)}>
-          <button className="btn btn-ghost">Reset code</button>
-        </form>
-      </section>
       <form action={saveSettingsAction.bind(null, teamId)} className="card flex flex-col gap-3 p-4">
         <h2 className="font-semibold">Team</h2>
         <div>
@@ -105,6 +102,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
         </label>
         <button className="btn btn-primary self-start">Save</button>
       </form>
+      {owner && program && <ProgramTeams teamId={teamId} program={program} mine={mine} added={added === "1"} />}
       <section className="card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Coaches</h2>
@@ -252,5 +250,70 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
 
       <TermsEditor teamId={teamId} initial={terms} />
     </div>
+  );
+}
+
+/**
+ * The program's teams (Varsity, JV Blue, Freshman...): the head coach and admins
+ * add one here. A single team sees only the button; names and the program appear
+ * once there are two.
+ */
+function ProgramTeams({ teamId, program, mine, added }: { teamId: string; program: { name: string; teams: Array<{ id: string; name: string }> }; mine: Set<string>; added: boolean }) {
+  const several = program.teams.length > 1;
+  return (
+    <section className="card flex flex-col gap-3 p-4">
+      <h2 className="font-semibold">{several ? `Program: ${program.name}` : "More teams"}</h2>
+      {added && <p className="rounded-lg bg-ok-bg px-3 py-2 text-sm">Team added. You&apos;re its head coach: add its coaches below, then tick its players on the Roster.</p>}
+      {several ? (
+        <>
+          <ul className="flex flex-wrap gap-2">
+            {program.teams.map((t) => (
+              <li key={t.id}>
+                {t.id === teamId ? (
+                  <span className="btn btn-primary pointer-events-none">{t.name}</span>
+                ) : mine.has(t.id) ? (
+                  <Link href={`/t/${t.id}/settings`} className="btn btn-ghost">
+                    {t.name}
+                  </Link>
+                ) : (
+                  <span className="btn btn-ghost pointer-events-none opacity-60" title="You don't coach this team">
+                    {t.name}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted">One roster for the program: on the Roster, tick which teams each player is on. Each team keeps its own coaches, playbook, install and messages.</p>
+          <form action={renameProgramAction.bind(null, teamId)} className="flex flex-wrap items-end gap-2">
+            <div className="min-w-48 flex-1">
+              <label className="label" htmlFor="programName">
+                Program name
+              </label>
+              <input id="programName" name="name" defaultValue={program.name} maxLength={80} className="input" />
+            </div>
+            <button className="btn btn-ghost">Rename</button>
+          </form>
+        </>
+      ) : (
+        <p className="text-sm text-muted">A school with Varsity, JV or Freshman teams runs them as one program, named &ldquo;{program.name}&rdquo;: one roster with a tick per team, and each team with its own coaches, playbook and install. Rename this team (Varsity, say) as you add the next one. The new team starts with this team&apos;s terminology, formations, route tree and settings, not its plays.</p>
+      )}
+      <form action={addProgramTeamAction.bind(null, teamId)} className="flex flex-wrap items-end gap-2">
+        {!several && (
+          <div className="min-w-48 flex-1">
+            <label className="label" htmlFor="thisName">
+              This team becomes
+            </label>
+            <input id="thisName" name="thisName" maxLength={60} className="input" defaultValue={program.teams.find((t) => t.id === teamId)?.name} placeholder="Varsity" />
+          </div>
+        )}
+        <div className="min-w-48 flex-1">
+          <label className="label" htmlFor="newTeam">
+            Add a team
+          </label>
+          <input id="newTeam" name="name" maxLength={60} className="input" placeholder="JV, Freshman Blue…" required />
+        </div>
+        <button className="btn btn-primary">Add team</button>
+      </form>
+    </section>
   );
 }

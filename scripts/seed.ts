@@ -10,7 +10,7 @@ config({ path: [".env.local", ".env"], quiet: true });
 async function main() {
   const { eq } = await import("drizzle-orm");
   const { createDb } = await import("../src/db");
-  const { players, plays, teamCoaches, teams, users } = await import("../src/db/schema");
+  const { players, plays, programs, teamCoaches, teams, users } = await import("../src/db/schema");
   const { SAMPLE_PLAYS } = await import("../tests/fixtures/sample-plays");
   const { readiness } = await import("../src/domain/readiness");
 
@@ -33,7 +33,8 @@ async function main() {
     }
     let [team] = await db.select().from(teams).where(eq(teams.joinCode, "DEMO42"));
     if (!team) {
-      [team] = await db.insert(teams).values({ name: "Demo Hawks", level: "middle_school", joinCode: "DEMO42" }).returning();
+      const [program] = await db.insert(programs).values({ name: "Demo Hawks" }).returning();
+      [team] = await db.insert(teams).values({ programId: program!.id, name: "Demo Hawks", level: "middle_school", joinCode: "DEMO42" }).returning();
       await db.insert(teamCoaches).values({ teamId: team!.id, userId: user!.id, role: "owner" });
       await db.insert(players).values([
         { teamId: team!.id, name: "Sam K", jersey: "7", positions: ["QB"] },

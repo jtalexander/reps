@@ -5,3 +5,4 @@ export { db, type Db } from "@/db";
 export * from "./tables";
 export * from "./access-schema";
 export * from "./usage-schema";
+export * from "./invites-schema";

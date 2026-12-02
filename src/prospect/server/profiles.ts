@@ -7,6 +7,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db, players, teams, type Db } from "@/shared/db";
+import { listRoster, rosterPlayer } from "@/shared/roster/server";
 import { cleanSlug } from "../links";
 import { metricKey, presetFor, type Better, type Category } from "../metrics";
 import { GROUP_FIELD, currentConsent, publishBlocker, type Group } from "../publish";
@@ -94,12 +95,7 @@ export async function setMetricArchived(teamId: string, metricId: string, archiv
 
 /** The player's profile row, made on first use. Null when the player isn't on this team. */
 export async function ensureProfile(teamId: string, playerId: string, database: Db = db): Promise<Profile | null> {
-  if (!isId(playerId)) return null;
-  const [player] = await database
-    .select({ id: players.id })
-    .from(players)
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
-  if (!player) return null;
+  if (!(await rosterPlayer(teamId, playerId, {}, database))) return null;
   await database.insert(prospectProfiles).values({ playerId, teamId, token: secret() }).onConflictDoNothing();
   const [row] = await database
     .select()
@@ -108,14 +104,13 @@ export async function ensureProfile(teamId: string, playerId: string, database: 
   return row ?? null;
 }
 
-export async function saveProfile(teamId: string, playerId: string, input: { displayName: string; gradYear: number | null; heightIn: number | null; weightLb: number | null; bio: string }, database: Db = db) {
+export async function saveProfile(teamId: string, playerId: string, input: { displayName: string; heightIn: number | null; weightLb: number | null; bio: string }, database: Db = db) {
   if (!(await ensureProfile(teamId, playerId, database))) throw new ProspectError("That player isn't on this team.");
   const within = (n: number | null, lo: number, hi: number) => (n !== null && Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : null);
   await database
     .update(prospectProfiles)
     .set({
       displayName: input.displayName.trim().slice(0, 60),
-      gradYear: within(input.gradYear, 2000, 2100),
       heightIn: within(input.heightIn, 36, 96),
       weightLb: within(input.weightLb, 50, 500),
       bio: input.bio.trim().slice(0, 600),
@@ -125,11 +120,7 @@ export async function saveProfile(teamId: string, playerId: string, input: { dis
 
 /** Every active player with their profile and consent, for the staff's list. */
 export async function listProfiles(teamId: string, database: Db = db) {
-  const roster = await database
-    .select()
-    .from(players)
-    .where(and(eq(players.teamId, teamId), eq(players.active, true)))
-    .orderBy(asc(players.name));
+  const roster = await listRoster(teamId, {}, database);
   const profiles = await database.select().from(prospectProfiles).where(eq(prospectProfiles.teamId, teamId));
   const consents = await consentsByPlayer(teamId, database);
   return roster.map((player) => ({
@@ -241,10 +232,7 @@ export async function setPublished(teamId: string, playerId: string, published: 
   const profile = await ensureProfile(teamId, playerId, database);
   if (!profile) throw new ProspectError("That player isn't on this team.");
   if (published) {
-    const [player] = await database
-      .select({ active: players.active })
-      .from(players)
-      .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+    const player = await rosterPlayer(teamId, playerId, {}, database);
     const settings = await getSettings(teamId, database);
     const blocker = publishBlocker({ consent: currentConsent(await listConsents(teamId, playerId, database)), publicOn: settings.publicOn, playerActive: Boolean(player?.active) });
     if (blocker) throw new ProspectError(blocker);

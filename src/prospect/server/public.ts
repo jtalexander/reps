@@ -30,7 +30,7 @@ export async function publicCards(settings: Settings, database: Db = db): Promis
       name: r.profile!.displayName.trim() || r.player.name,
       jersey: r.player.jersey,
       positions: r.player.positions,
-      gradYear: r.profile!.gradYear,
+      gradYear: r.player.classYear,
       height: formatHeight(r.profile!.heightIn),
       weightLb: r.profile!.weightLb,
     }));

@@ -9,7 +9,7 @@
  */
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { authAccounts, players, sessions, teams, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -56,6 +56,21 @@ export async function usernameTaken(username: string, database: Db = db): Promis
 }
 
 /**
+ * Whether a player account already gives this parent or guardian email. A player
+ * keeps one account for every team, so a match usually means "sign in instead";
+ * it can also be a brother or sister, so it is a question, never a block.
+ */
+export async function guardianHasPlayerAccount(email: string, database: Db = db): Promise<boolean> {
+  if (!looksLikeEmail(email)) return false;
+  const [row] = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.kind, "player"), eq(users.guardianEmail, normalizeEmail(email))))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
  * Give a roster spot to an account, if nobody holds it. One statement, so two
  * people tapping the same name at once can't both get it.
  */
@@ -71,7 +86,54 @@ export async function claimSpot(teamId: string, playerId: string, userId: string
     .set({ userId })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true), isNull(players.userId)))
     .returning({ id: players.id });
-  return rows.length === 1;
+  if (rows.length !== 1) return false;
+  await claimProgramSpots(teamId, playerId, userId, database);
+  // the coach's parent email for this spot goes on the account, where resets are sent
+  const [roster] = await database.select({ email: players.guardianEmail }).from(players).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (roster?.email) await setAccountGuardian(userId, roster.email, database);
+  // a new team starts from the class year the player's other teams have, unless the coach already set one
+  const [prior] = await database
+    .select({ classYear: players.classYear })
+    .from(players)
+    .where(and(eq(players.userId, userId), ne(players.id, playerId), isNotNull(players.classYear)))
+    .orderBy(desc(players.active), desc(players.updatedAt))
+    .limit(1);
+  if (prior?.classYear) {
+    await database
+      .update(players)
+      .set({ classYear: prior.classYear })
+      .where(and(eq(players.teamId, teamId), eq(players.id, playerId), isNull(players.classYear)));
+  }
+  return true;
+}
+
+/** The kid's other spots in the same program (JV and Varsity) go with the one they claimed. */
+async function claimProgramSpots(teamId: string, playerId: string, userId: string, database: Db) {
+  const [spot] = await database
+    .select({ personId: players.personId, programId: teams.programId })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (!spot) return;
+  const others = await database
+    .select({ id: players.id, teamId: players.teamId })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.personId, spot.personId), eq(teams.programId, spot.programId), ne(players.id, playerId), isNull(players.userId)));
+  for (const o of others) {
+    // one spot per team per account: skip a team where this account already holds another spot
+    const [held] = await database.select({ id: players.id }).from(players).where(and(eq(players.teamId, o.teamId), eq(players.userId, userId)));
+    if (!held) await database.update(players).set({ userId }).where(and(eq(players.teamId, o.teamId), eq(players.id, o.id), isNull(players.userId)));
+  }
+}
+
+/** The parent email on a player account, where password resets go. Set only by the server, from the roster. */
+export async function setAccountGuardian(userId: string, email: string, database: Db = db): Promise<void> {
+  if (!looksLikeEmail(email)) return;
+  await database
+    .update(users)
+    .set({ guardianEmail: normalizeEmail(email) })
+    .where(and(eq(users.id, userId), eq(users.kind, "player")));
 }
 
 export interface NewPlayerAccount {
@@ -91,7 +153,6 @@ export interface NewPlayerAccount {
 export async function createPlayerAccount(input: NewPlayerAccount, database: Db = db): Promise<{ userId: string }> {
   const problem = usernameProblem(input.username) ?? passwordProblem(input.password);
   if (problem) throw new AccountError(problem);
-  if (!looksLikeEmail(input.guardianEmail)) throw new AccountError("Enter a parent or guardian's email address.");
   const username = normalizeUsername(input.username);
 
   const [spot] = await database
@@ -100,6 +161,9 @@ export async function createPlayerAccount(input: NewPlayerAccount, database: Db 
     .innerJoin(teams, eq(teams.id, players.teamId))
     .where(and(eq(players.teamId, input.teamId), eq(players.id, input.playerId), eq(players.active, true)));
   if (!spot) throw new AccountError("That player isn't on the roster. Ask your coach.");
+  // the parent email the coach has on file wins: a player never sets their own parent's address
+  input = { ...input, guardianEmail: spot.player.guardianEmail ?? input.guardianEmail };
+  if (!looksLikeEmail(input.guardianEmail)) throw new AccountError("Enter a parent or guardian's email address.");
   if (spot.player.userId) throw new AccountError("Someone already made an account for that name. If it's you, sign in. If it isn't, tell your coach.");
   if (await usernameTaken(username, database)) throw new AccountError("That username is taken. Try another one.");
 
@@ -141,14 +205,17 @@ export async function createPlayerAccount(input: NewPlayerAccount, database: Db 
 /** Take the account off a roster spot (the wrong kid claimed it, or a player left). Their answers stay with the spot. */
 export async function unlinkSpot(teamId: string, playerId: string, database: Db = db): Promise<string | null> {
   const [row] = await database
-    .select({ userId: players.userId })
+    .select({ userId: players.userId, personId: players.personId, programId: teams.programId })
     .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
   if (!row?.userId) return null;
+  // the same kid's spots on the program's other teams were claimed with it: they come off too
+  const programTeams = await database.select({ id: teams.id }).from(teams).where(eq(teams.programId, row.programId));
   await database
     .update(players)
     .set({ userId: null })
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+    .where(and(eq(players.personId, row.personId), eq(players.userId, row.userId), inArray(players.teamId, programTeams.map((t) => t.id))));
   await deleteAccountIfUnused(row.userId, database);
   return row.userId;
 }

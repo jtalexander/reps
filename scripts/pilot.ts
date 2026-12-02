@@ -30,7 +30,7 @@ async function main() {
   const path = await import("node:path");
   const { and, eq } = await import("drizzle-orm");
   const { createDb } = await import("../src/db");
-  const { teams, teamCoaches, users, uploads } = await import("../src/db/schema");
+  const { programs, teams, teamCoaches, users, uploads } = await import("../src/db/schema");
   const { topics, teachPages } = await import("../src/db/teach-schema");
   const { createUpload, renderPages } = await import("../src/server/ingest");
   const svc = await import("../src/teach/service");
@@ -40,7 +40,8 @@ async function main() {
     if (!team) {
       const [coach] = await db.select().from(users).where(eq(users.email, process.env.SEED_COACH_EMAIL ?? "coach@example.com"));
       if (!coach) throw new Error("Run pnpm db:seed first (needs pnpm dev running).");
-      [team] = await db.insert(teams).values({ name: "Spread pilot", level: "high_school", joinCode: "PILOT1" }).returning();
+      const [program] = await db.insert(programs).values({ name: "Spread pilot" }).returning();
+      [team] = await db.insert(teams).values({ programId: program!.id, name: "Spread pilot", level: "high_school", joinCode: "PILOT1" }).returning();
       await db.insert(teamCoaches).values({ teamId: team!.id, userId: coach.id, role: "owner" });
     }
     const teamId = team!.id;

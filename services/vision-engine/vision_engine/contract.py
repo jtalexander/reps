@@ -28,11 +28,27 @@ class Point:
 
 
 @dataclass
+class JerseyRead:
+    """One reading of the number on a player's jersey, at one moment.
+
+    Every read is reported, not a verdict: a number is often readable only when
+    a player walks out of the huddle or turns toward the camera, so the web app
+    votes across the whole track (and knows the roster, which the engine does
+    not). `number` is the text as read: "7", "12", "00".
+    """
+    t: float
+    number: str
+    confidence: float
+
+
+@dataclass
 class Track:
     track_id: int
     team: Team = "unknown"
     team_confidence: float = 0.0
     points: list[Point] = field(default_factory=list)
+    # Empty until the engine has a number reader.
+    jersey_reads: list[JerseyRead] = field(default_factory=list)
 
 
 @dataclass
@@ -69,4 +85,7 @@ def round_points(result: ClipResult, digits: int = 2) -> ClipResult:
             p.y = round(p.y, digits)
             p.confidence = round(p.confidence, 3)
         track.team_confidence = round(track.team_confidence, 3)
+        for r in track.jersey_reads:
+            r.t = round(r.t, 3)
+            r.confidence = round(r.confidence, 3)
     return result

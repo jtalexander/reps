@@ -49,6 +49,34 @@ describe("player accounts", () => {
     expect(spots[0]!.team.id).toBe(teamA);
   });
 
+  it("the parent email is the coach's: a kid can't set or change it, and consent only trusts the roster's", async () => {
+    const { createPlayerAccount } = await import("@/shared/accounts/server");
+    const r = await import("@/shared/roster/server");
+    const [onFile] = await db.insert(players).values({ teamId: teamA, name: "Tia W", guardianEmail: "real.parent@example.com" }).returning();
+    // the kid types a made-up address: the roster's wins
+    const { userId } = await createPlayerAccount({ teamId: teamA, playerId: onFile!.id, username: name("tiaw"), password: "correct-horse-5", guardianEmail: "me.pretending@example.com" });
+    const [kid] = await db.select().from(users).where(eq(users.id, userId));
+    expect(kid!.guardianEmail).toBe("real.parent@example.com");
+
+    // the coach changes it: roster and account both; a bad address changes nothing
+    expect(await r.updatePlayer(teamA, onFile!.id, { name: "Tia W", jersey: "", positions: "", guardianEmail: "Mom.New@Example.com" }, new Date(), db)).toBe("ok");
+    expect((await r.rosterPlayer(teamA, onFile!.id, {}, db))!.guardianEmail).toBe("mom.new@example.com");
+    expect((await db.select().from(users).where(eq(users.id, userId)))[0]!.guardianEmail).toBe("mom.new@example.com");
+    expect(await r.updatePlayer(teamA, onFile!.id, { name: "Tia W", jersey: "", positions: "", guardianEmail: "not an email" }, new Date(), db)).toBe("bad_email");
+    expect((await r.rosterPlayer(teamA, onFile!.id, {}, db))!.guardianEmail).toBe("mom.new@example.com");
+    expect(await r.updatePlayer(teamB, onFile!.id, { name: "X", jersey: "", positions: "", guardianEmail: "hijack@example.com" }, new Date(), db)).toBe("ok");
+    expect((await r.rosterPlayer(teamA, onFile!.id, {}, db))!.guardianEmail).toBe("mom.new@example.com"); // another team: nothing
+
+    // no parent email on the roster: the kid's typed one stays on the account only, until the coach confirms it
+    const [none] = await db.insert(players).values({ teamId: teamA, name: "Ray B" }).returning();
+    await createPlayerAccount({ teamId: teamA, playerId: none!.id, username: name("rayb"), password: "correct-horse-6", guardianEmail: "typed@example.com" });
+    expect((await r.rosterPlayer(teamA, none!.id, {}, db))!.guardianEmail).toBeNull();
+    expect(await r.confirmTypedGuardian(teamB, none!.id, db)).toBe(false);
+    expect(await r.confirmTypedGuardian(teamA, none!.id, db)).toBe(true);
+    expect((await r.rosterPlayer(teamA, none!.id, {}, db))!.guardianEmail).toBe("typed@example.com");
+    expect(await r.confirmTypedGuardian(teamA, none!.id, db)).toBe(false); // already on the roster
+  });
+
   it("signs the player in by username, and not with a wrong password", async () => {
     const { createPlayerAccount } = await import("@/shared/accounts/server");
     const { auth } = await import("@/lib/auth");
@@ -134,7 +162,7 @@ describe("player accounts", () => {
 
   it("deleting a player deletes their account, unless they're still on another team", async () => {
     const { createPlayerAccount, claimSpot } = await import("@/shared/accounts/server");
-    const { deletePlayer } = await import("@/server/player-data");
+    const { deletePlayer } = await import("@/shared/roster/server");
     const onA = await addPlayer(teamA, "Leaving");
     const onB = await addPlayer(teamB, "Leaving");
     const { userId } = await createPlayerAccount({ teamId: teamA, playerId: onA, username: name("leaving"), password: "correct-horse-9", guardianEmail: "g@example.com" });

@@ -1,7 +1,8 @@
 /** Highlight reel links and the team's camp list. Server only; every query filters by team. */
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
-import { db, players, type Db } from "@/shared/db";
+import { db, type Db } from "@/shared/db";
+import { rosterPlayer } from "@/shared/roster/server";
 import { highlightUrl, webUrl } from "../links";
 import { prospectCamps, prospectHighlights } from "../db/schema";
 import { ProspectError, isId } from "./profiles";
@@ -20,12 +21,7 @@ export async function listHighlights(teamId: string, playerId: string, database:
 
 /** Add a link to a reel on Hudl. Links only: nothing is fetched or embedded. */
 export async function addHighlight(teamId: string, playerId: string, input: { title: string; url: string }, database: Db = db) {
-  const [player] = isId(playerId)
-    ? await database
-        .select({ id: players.id })
-        .from(players)
-        .where(and(eq(players.teamId, teamId), eq(players.id, playerId)))
-    : [];
+  const player = await rosterPlayer(teamId, playerId, {}, database);
   if (!player) throw new ProspectError("That player isn't on this team.");
   const url = highlightUrl(input.url);
   if (!url) throw new ProspectError("Paste a link to the reel on Hudl (it starts with hudl.com).");
