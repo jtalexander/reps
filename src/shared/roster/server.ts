@@ -110,6 +110,18 @@ export async function restorePlayers(teamId: string, playerIds: string[], databa
   if (ids.length) await database.update(players).set({ active: true }).where(and(eq(players.teamId, teamId), inArray(players.id, ids)));
 }
 
+/** Several off the roster at once, history kept. Returns how many came off. */
+export async function removePlayers(teamId: string, playerIds: string[], database: Db = db): Promise<number> {
+  const ids = playerIds.filter(isId);
+  if (!ids.length) return 0;
+  const off = await database
+    .update(players)
+    .set({ active: false })
+    .where(and(eq(players.teamId, teamId), eq(players.active, true), inArray(players.id, ids)))
+    .returning({ id: players.id });
+  return off.length;
+}
+
 /** Off the roster, history kept. */
 export async function removePlayer(teamId: string, playerId: string, database: Db = db): Promise<void> {
   if (!isId(playerId)) return;

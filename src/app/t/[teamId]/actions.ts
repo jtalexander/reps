@@ -13,6 +13,8 @@ import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
 import { cancelInvites, createInvite, inviteEveryone } from "@/shared/roster/invites";
 import { renameProgram, setOnTeam } from "@/shared/roster/program";
+import { LINES_MAX, linesPastLimit } from "@/shared/roster/rules";
+import { listRoster, removePlayers } from "@/shared/roster/server";
 import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
@@ -260,8 +262,11 @@ export async function saveConceptAction(teamId: string, key: string, patch: unkn
 // ---------- roster ----------
 export async function addPlayersAction(teamId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.players_added");
-  await addPlayers(teamId, String(fd.get("players") ?? ""));
+  const text = String(fd.get("players") ?? "");
+  const added = await addPlayers(teamId, text);
+  const cut = linesPastLimit(text);
   revalidatePath(`/t/${teamId}/roster`);
+  redirect(`/t/${teamId}/roster?added=${added}${cut ? `&cut=${cut}` : ""}`);
 }
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
@@ -297,6 +302,31 @@ export async function cancelInviteAction(teamId: string, playerId: string): Prom
   await requirePermission(teamId, "roster.manage", "roster.invite_cancelled", { playerId });
   await cancelInvites(teamId, [playerId]);
   revalidatePath(`/t/${teamId}/roster`);
+}
+
+/**
+ * The Roster's bulk bar: do one thing to every ticked player. "invite" makes
+ * links, "remove" takes them off this team (history kept), "on:<team>" and
+ * "off:<team>" put them on or take them off another team of the program, which
+ * needs roster.manage on that team.
+ */
+export async function bulkRosterAction(teamId: string, fd: FormData): Promise<void> {
+  const what = String(fd.get("do") ?? "");
+  const ids = fd.getAll("ids").map(String).slice(0, LINES_MAX);
+  const { user } = await requirePermission(teamId, "roster.manage", "roster.bulk", { do: what, players: ids.length });
+  if (!ids.length) redirect(`/t/${teamId}/roster?bulk=none`);
+  let done = 0;
+  if (what === "invite") done = await inviteEveryone(teamId, user.id, new Date(), undefined, ids);
+  else if (what === "remove") done = await removePlayers(teamId, ids);
+  else if (/^(on|off):[0-9a-f-]{36}$/i.test(what)) {
+    const [mode, target] = what.split(":") as ["on" | "off", string];
+    await requirePermission(target, "roster.manage", mode === "on" ? "roster.player_added_to_team" : "roster.player_taken_off_team", { players: ids.length, from: teamId });
+    const picked = (await listRoster(teamId)).filter((p) => ids.includes(p.id));
+    for (const p of picked) if (await setOnTeam(target, p.personId, mode === "on")) done++;
+    revalidatePath(`/t/${target}/roster`);
+  }
+  revalidatePath(`/t/${teamId}/roster`);
+  redirect(`/t/${teamId}/roster?bulk=${encodeURIComponent(what.split(":")[0]!)}&n=${done}`);
 }
 
 /** Links for every player without an account or a link. */

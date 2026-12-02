@@ -12,7 +12,8 @@
 
 export const NAME_MAX = 40;
 export const POSITIONS_MAX = 4;
-export const LINES_MAX = 120;
+/** Players read from one paste or one file; a program with 150 freshmen fits, and anything past it is reported, never dropped quietly. */
+export const LINES_MAX = 500;
 
 export interface RosterRow {
   id: string;
@@ -53,6 +54,9 @@ export function cleanPositions(raw: string): string[] {
  * One player per line: name, an optional jersey number, a comma, then positions.
  * "Sam K 7, QB" · "Jayden R #12, X Z" · "Marcus T, RB, FB" · "Ty B 00"
  */
+/** How many lines a paste has past LINES_MAX (they are left out, and the coach is told). */
+export const linesPastLimit = (text: string) => Math.max(0, text.split(/\n/).filter((l) => l.trim()).length - LINES_MAX);
+
 export function parseRosterLines(text: string): NewPlayer[] {
   return text
     .split(/\n/)
@@ -191,6 +195,8 @@ export interface RosterFile {
   trimmed: number;
   /** rows with no name, skipped */
   skipped: number;
+  /** rows past LINES_MAX, left out */
+  cut: number;
   error: string | null;
 }
 
@@ -274,7 +280,7 @@ function shortName(name: string, first = "", last = ""): { name: string; cut: bo
  */
 export function parseRosterCsv(text: string, today: Date): RosterFile {
   const rows = csvRows(text);
-  const empty: RosterFile = { players: [], ignored: [], trimmed: 0, skipped: 0, error: null };
+  const empty: RosterFile = { players: [], ignored: [], trimmed: 0, skipped: 0, cut: 0, error: null };
   if (!rows.length) return { ...empty, error: "The file is empty." };
   const header = rows[0]!;
   const cols = header.map(columnOf);
@@ -296,11 +302,55 @@ export function parseRosterCsv(text: string, today: Date): RosterFile {
     if (short.cut) trimmed++;
     players.push({ name: short.name, jersey: cleanJersey(cell(r, "jersey")), positions: cleanPositions(cell(r, "positions")), classYear: classYearFrom(cell(r, "grade"), today) });
   }
-  return { players, ignored, trimmed, skipped: skipped + Math.max(0, rows.length - 1 - LINES_MAX), error: null };
+  return { players, ignored, trimmed, skipped, cut: Math.max(0, rows.length - 1 - LINES_MAX), error: null };
 }
 
 /** The same player already on the roster: same name and the same number (or no number on either). */
 export function alreadyOnRoster(p: NewPlayer, roster: Array<{ name: string; jersey: string | null }>): boolean {
   const key = (name: string, jersey: string | null) => `${name.toLowerCase().replace(/\s+/g, " ").trim()}|${cleanJersey(jersey) ?? ""}`;
   return roster.some((r) => key(r.name, r.jersey) === key(p.name, p.jersey));
+}
+
+// ---------- finding players on a big roster ----------
+
+export type AccountStatus = "account" | "invited" | "not_invited";
+
+export interface RosterFilter {
+  /** a name or a jersey number */
+  q?: string;
+  /** a grade (1 to 12) or "none" */
+  grade?: string;
+  position?: string;
+  status?: AccountStatus | "";
+  /** another team of the program the player is also on, or "none" for this team only */
+  also?: string;
+}
+
+/** The roster rows a coach's search and filters keep. Pure: the page and the link download use the same rules. */
+export function filterRoster<R extends RosterRow & { personId?: string }>(
+  rows: R[],
+  f: RosterFilter,
+  ctx: { today: Date; status: (r: R) => AccountStatus; teamsOf?: (r: R) => Set<string> | undefined },
+): R[] {
+  const q = (f.q ?? "").trim().toLowerCase().replace(/^#/, "");
+  return rows.filter((r) => {
+    if (q && !(r.name.toLowerCase().includes(q) || (r.jersey ?? "") === q)) return false;
+    if (f.grade) {
+      const g = gradeOf(r.classYear ?? null, ctx.today);
+      if (f.grade === "none" ? g !== null : String(g) !== f.grade) return false;
+    }
+    if (f.position && !r.positions.some((p) => p.toUpperCase() === f.position!.toUpperCase())) return false;
+    if (f.status && ctx.status(r) !== f.status) return false;
+    if (f.also) {
+      const on = ctx.teamsOf?.(r) ?? new Set<string>();
+      if (f.also === "none" ? on.size > 0 : !on.has(f.also)) return false;
+    }
+    return true;
+  });
+}
+
+/** One CSV cell, quoted when it needs to be; a leading = + - @ is defused so a spreadsheet never runs it. */
+export function csvCell(v: string): string {
+  const safe = /^[=+\-@]/.test(v) ? `'${v}` : v;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }

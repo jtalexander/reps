@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { alreadyOnRoster, gradeLabel, gradeOf, parseRosterCsv } from "@/shared/roster/rules";
+import { alreadyOnRoster, gradeLabel, gradeOf, LINES_MAX, parseRosterCsv } from "@/shared/roster/rules";
 import { uploadRosterAction } from "../actions";
 
 /** Upload a roster spreadsheet saved as CSV: see who will be added, then add them. */
@@ -51,6 +51,11 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
               {fresh.length} to add{repeats ? `, ${repeats} already on the roster (skipped)` : ""}
               {read.skipped ? `, ${read.skipped} rows without a name (skipped)` : ""}.
             </li>
+            {read.cut > 0 && (
+              <li className="text-bad">
+                Only the first {LINES_MAX} players are read; {read.cut} more were left out. Upload them in a second file.
+              </li>
+            )}
             {read.trimmed > 0 && <li>{read.trimmed} full last names cut to an initial.</li>}
             {read.ignored.length > 0 && <li>Not read or saved: {read.ignored.join(", ")}.</li>}
           </ul>

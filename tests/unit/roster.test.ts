@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { alreadyOnRoster, classYearFrom, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, lastGrade, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
+import { alreadyOnRoster, classYearFrom, csvCell, filterRoster, LINES_MAX, linesPastLimit, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, lastGrade, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
 import { can, ROLES } from "@/shared/access/permissions";
 
 describe("roster rules", () => {
@@ -116,6 +116,49 @@ describe("roster spreadsheet", () => {
     expect(alreadyOnRoster({ name: "sam  k", jersey: "#12", positions: [] }, roster)).toBe(true);
     expect(alreadyOnRoster({ name: "Sam K", jersey: "7", positions: [] }, roster)).toBe(false);
     expect(alreadyOnRoster({ name: "Jo P", jersey: null, positions: [] }, roster)).toBe(true);
+  });
+});
+
+describe("big rosters", () => {
+  const fall = new Date("2026-10-15T12:00:00Z");
+  const rows = [
+    { id: "1", personId: "a", name: "Sam K", jersey: "12", positions: ["Z"], classYear: 2030 },
+    { id: "2", personId: "b", name: "Samir T", jersey: "4", positions: ["QB"], classYear: 2029 },
+    { id: "3", personId: "c", name: "Bo L", jersey: null, positions: ["RB", "LB"], classYear: null },
+  ];
+  const status = (r: { id: string }) => (r.id === "1" ? "account" : r.id === "2" ? "invited" : "not_invited") as "account" | "invited" | "not_invited";
+  const teamsOf = (r: { personId: string }) => (r.personId === "a" ? new Set(["jv"]) : undefined);
+  const ids = (f: Parameters<typeof filterRoster>[1]) => filterRoster(rows, f, { today: fall, status, teamsOf }).map((r) => r.id);
+
+  it("finds by name or number, and filters by grade, position, account and other team", () => {
+    expect(ids({})).toEqual(["1", "2", "3"]);
+    expect(ids({ q: "sam" })).toEqual(["1", "2"]);
+    expect(ids({ q: "#4" })).toEqual(["2"]);
+    expect(ids({ grade: "9" })).toEqual(["1"]);
+    expect(ids({ grade: "none" })).toEqual(["3"]);
+    expect(ids({ position: "lb" })).toEqual(["3"]);
+    expect(ids({ status: "invited" })).toEqual(["2"]);
+    expect(ids({ also: "jv" })).toEqual(["1"]);
+    expect(ids({ also: "none" })).toEqual(["2", "3"]);
+    expect(ids({ q: "sam", status: "account", also: "jv" })).toEqual(["1"]);
+  });
+
+  it("reads up to 500 players and says how many were left out", () => {
+    expect(LINES_MAX).toBe(500);
+    const lines = Array.from({ length: 503 }, (_, i) => `Kid ${i} ${i % 100}, QB`).join("\n");
+    expect(parseRosterLines(lines)).toHaveLength(500);
+    expect(linesPastLimit(lines)).toBe(3);
+    expect(linesPastLimit("Sam K 7, QB\n\n")).toBe(0);
+    const csv = ["Name,Number", ...Array.from({ length: 501 }, (_, i) => `Kid ${i},${i % 100}`)].join("\n");
+    expect(parseRosterCsv(csv, fall)).toMatchObject({ cut: 1 });
+    expect(parseRosterCsv(csv, fall).players).toHaveLength(500);
+  });
+
+  it("CSV cells: quoted when needed, and never a formula", () => {
+    expect(csvCell("Sam K")).toBe("Sam K");
+    expect(csvCell('Bo "Tank" L, Jr')).toBe('"Bo ""Tank"" L, Jr"');
+    expect(csvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
+    expect(csvCell("-1")).toBe("'-1");
   });
 });
 

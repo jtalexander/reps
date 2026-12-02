@@ -138,6 +138,16 @@ describe("coach tools", () => {
     expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).toBeNull();
     await r.restorePlayers(t.id, [jay!.id], db);
     expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).not.toBeNull();
+
+    // big rosters: links for the ticked players only, in one go; several off at once, only on this team
+    const inv = await import("@/shared/roster/invites");
+    expect(await inv.inviteEveryone(t.id, ownerId, fall, db, [bo!.id, jay!.id, "not-an-id"])).toBe(2);
+    expect(await inv.inviteEveryone(t.id, ownerId, fall, db, [bo!.id])).toBe(0); // already has one
+    expect(await inv.inviteEveryone(t.id, ownerId, fall, db, [])).toBe(0);
+    expect([...(await inv.liveInvites(t.id, fall, db)).keys()].sort()).toEqual([bo!.id, jay!.id].sort());
+    expect(await r.removePlayers(u.id, [bo!.id, jay!.id], db)).toBe(0);
+    expect(await r.removePlayers(t.id, [bo!.id, jay!.id], db)).toBe(2);
+    expect((await r.listRoster(t.id, {}, db)).map((p) => p.name)).toEqual(["Samuel K"]);
   });
 
   it("invite links: one live link per player, used once, only for that spot and team", async () => {

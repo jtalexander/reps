@@ -6,7 +6,7 @@ Agreed with Jeremy, not built yet. Newest first.
 
 Decided 2026-11-25. Keep it as easy as possible for coaches: nobody uses it if it's hard.
 
-**Built (PR #8, 2026-12-02):** programs, adding a team from Settings (it starts with the first team's set-up, not its plays), one program roster with a tick per team, one invite link per kid for the whole program, and the head coach who adds a team becomes its head coach. **Still to do:** the program playbook (PR #9), the program schedule (PR #10), and a kid's Study showing every team's install at once (today they switch teams).
+**Built (PR #8, 2026-12-02):** programs, adding a team from Settings (it starts with the first team's set-up, not its plays), one program roster with a tick per team, one invite link per kid for the whole program, and the head coach who adds a team becomes its head coach. **Still to do:** the program playbook (PR #9: linked copies per team, Locked / Adjustable / Open per team, see DECISIONS), the program schedule (PR #10), and a kid's Study showing every team's install at once (today they switch teams).
 
 - **Program is the parent; Varsity, JV and Freshman are teams under it.** A single team (youth, or a school with one team) never sees levels; they appear only when a second team is added.
 - **One program roster.** Each player's roster row has a checkbox per team (V / JV / F) instead of a dropdown; tick every team a kid is on. A kid's Study page shows the installs of every team they're on, labeled. Unticking keeps their history.

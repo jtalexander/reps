@@ -39,16 +39,24 @@ export async function createInvite(teamId: string, playerId: string, createdBy: 
   return row ?? null;
 }
 
-/** Links for every active player with no account and no live link. Returns how many were made. */
-export async function inviteEveryone(teamId: string, createdBy: string | null, now = new Date(), database: Db = db): Promise<number> {
+/**
+ * Links for every active player with no account and no live link, or only for
+ * the ones picked (playerIds), in one go: a program with 150 freshmen is one
+ * insert, not 150. Returns how many were made.
+ */
+export async function inviteEveryone(teamId: string, createdBy: string | null, now = new Date(), database: Db = db, playerIds?: string[]): Promise<number> {
+  const picked = playerIds?.filter(isId);
+  if (picked && !picked.length) return 0;
   const open = await database
     .select({ id: players.id })
     .from(players)
-    .where(and(eq(players.teamId, teamId), eq(players.active, true), isNull(players.userId)));
-  const have = new Set((await liveInvites(teamId, now, database)).keys());
-  let made = 0;
-  for (const p of open) if (!have.has(p.id) && (await createInvite(teamId, p.id, createdBy, now, database))) made++;
-  return made;
+    .where(and(eq(players.teamId, teamId), eq(players.active, true), isNull(players.userId), picked ? inArray(players.id, picked) : undefined));
+  const have = await liveInvites(teamId, now, database);
+  const rows = open
+    .filter((p) => !have.has(p.id))
+    .map((p) => ({ teamId, playerId: p.id, code: newCode(), createdBy, createdAt: now, expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000) }));
+  if (rows.length) await database.insert(playerInvites).values(rows);
+  return rows.length;
 }
 
 /**
