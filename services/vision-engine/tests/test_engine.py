@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from vision_engine.contract import ClipResult, Cost, Point, Track, round_points
+from vision_engine.contract import ClipResult, Cost, JerseyRead, Point, Track, round_points
 from vision_engine.registration import LATERAL_NFHS, LandmarkRegistration, NoRegistration
 from vision_engine.teams import split_two
 
@@ -48,3 +48,11 @@ def test_result_is_plain_json_at_sensible_precision():
     data = json.loads(round_points(result).to_json())
     assert data["tracks"][0]["points"][0] == {"t": 0.083, "x": 100.12, "y": 200.99, "confidence": 0.877}
     assert data["tracks"][0]["team"] == "a" and data["cost"]["frames"] == 48
+
+
+def test_jersey_reads_travel_with_the_track():
+    track = Track(3, "a", 0.9, [Point(0.0, 1.0, 2.0, 0.9)], [JerseyRead(1.23456, "12", 0.81234), JerseyRead(2.0, "00", 0.5)])
+    result = ClipResult("0.1.0", "rfdetr-small", "bytetrack", "pixels", 1920, 1080, 4.0, 12.0, [track, Track(4)], Cost("cpu", 1.0, 12))
+    data = json.loads(round_points(result).to_json())
+    assert data["tracks"][0]["jersey_reads"] == [{"t": 1.235, "number": "12", "confidence": 0.812}, {"t": 2.0, "number": "00", "confidence": 0.5}]
+    assert data["tracks"][1]["jersey_reads"] == []
