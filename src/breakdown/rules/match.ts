@@ -138,20 +138,3 @@ export function matchFormation(players: KnownPlayer[], formations: NamedLineup[]
     lookalike,
   };
 }
-
-/**
- * Who a jersey number could be: the positions the roster gives every active
- * player wearing it. Two players sharing a number share the answer, so it stays
- * honest rather than picking one.
- */
-export function positionsByJersey(roster: Array<{ jersey: string | null; positions: string[]; active?: boolean }>): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const p of roster) {
-    const n = p.jersey?.trim().replace(/^#/, "");
-    if (!n || p.active === false) continue;
-    const have = out.get(n) ?? [];
-    for (const pos of p.positions) if (!have.some((h) => sameLetter(h, pos))) have.push(pos);
-    out.set(n, have);
-  }
-  return out;
-}

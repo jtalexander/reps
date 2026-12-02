@@ -90,7 +90,7 @@ describe("coach tools", () => {
 
   it("deletes a player and everything about them, only on their own team", async () => {
     const { createTeam } = await import("@/server/teams");
-    const pd = await import("@/server/player-data");
+    const pd = await import("@/shared/roster/server");
     const svc = await import("@/teach/service");
     const t = await createTeam(db, ownerId, "Data", "youth");
     const u = await createTeam(db, ownerId, "Data 2", "youth");
@@ -104,7 +104,7 @@ describe("coach tools", () => {
     expect((await db.select().from(players).where(eq(players.id, p!.id))).length).toBe(0);
     expect((await svc.mastery(t.id, db)).length).toBe(0); // answers went with them
     await db.insert(players).values([{ teamId: t.id, name: "A" }, { teamId: t.id, name: "B", active: false }]);
-    expect(await pd.playerDataCounts(t.id, db)).toEqual({ players: 2, removed: 1 });
+    expect(await pd.rosterCounts(t.id, db)).toEqual({ players: 2, removed: 1 });
     expect(await pd.deleteAllPlayers(t.id, db)).toBe(2);
   });
 

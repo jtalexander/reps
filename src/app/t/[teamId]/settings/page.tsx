@@ -9,7 +9,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { asInviteRole, INVITE_ROLES, listCoaches } from "@/server/coaches";
 import { asRole, ROLE_HELP, ROLE_LABEL } from "@/shared/access/permissions";
-import { playerDataCounts } from "@/server/player-data";
+import { rosterCounts } from "@/shared/roster/server";
 import {
   deleteAllPlayersAction,
   newCoachInviteAction,
@@ -50,7 +50,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   // the head coach and admins manage the team
   const owner = role === "owner" || role === "admin";
   const coaches = await listCoaches(teamId);
-  const data = await playerDataCounts(teamId);
+  const data = await rosterCounts(teamId);
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
   const inviteUrl = team.coachInviteCode ? `${site}/coach/join/${team.coachInviteCode}` : null;

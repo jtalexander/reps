@@ -7,7 +7,8 @@
  */
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { db, players, type Db } from "@/shared/db";
+import { db, type Db } from "@/shared/db";
+import { rosterPlayer } from "@/shared/roster/server";
 import type { Category, Point, Source } from "../metrics";
 import type { MetricSeries } from "../publish";
 import { prospectMetrics, prospectPlans, prospectResults, prospectWorkouts, type PlanItem } from "../db/schema";
@@ -22,12 +23,7 @@ const cleanDate = (v: string | null | undefined) => (v && DATE.test(v) && !Numbe
 const int = (v: number | null | undefined, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null);
 
 async function playerOnTeam(teamId: string, playerId: string, database: Db) {
-  if (!isId(playerId)) return false;
-  const [row] = await database
-    .select({ id: players.id })
-    .from(players)
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true)));
-  return Boolean(row);
+  return Boolean(await rosterPlayer(teamId, playerId, { activeOnly: true }, database));
 }
 
 // ---------- plans ----------

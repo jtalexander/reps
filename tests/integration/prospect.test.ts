@@ -414,7 +414,7 @@ describe("highlights and camps", () => {
 
 describe("deleting a player", () => {
   it("removes everything Prospect holds about them", async () => {
-    const { deletePlayer } = await import("@/server/player-data");
+    const { deletePlayer } = await import("@/shared/roster/server");
     const count = async () => {
       const tables = [prospectProfiles, prospectConsents, prospectWorkouts, prospectResults, prospectTrainerGrants, prospectHighlights] as const;
       let n = 0;

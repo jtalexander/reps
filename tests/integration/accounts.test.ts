@@ -134,7 +134,7 @@ describe("player accounts", () => {
 
   it("deleting a player deletes their account, unless they're still on another team", async () => {
     const { createPlayerAccount, claimSpot } = await import("@/shared/accounts/server");
-    const { deletePlayer } = await import("@/server/player-data");
+    const { deletePlayer } = await import("@/shared/roster/server");
     const onA = await addPlayer(teamA, "Leaving");
     const onB = await addPlayer(teamB, "Leaving");
     const { userId } = await createPlayerAccount({ teamId: teamA, playerId: onA, username: name("leaving"), password: "correct-horse-9", guardianEmail: "g@example.com" });

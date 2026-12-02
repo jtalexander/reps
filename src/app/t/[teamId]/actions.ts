@@ -8,10 +8,10 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { players, plays, studySets, teams } from "@/db/schema";
+import { plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
-import { deleteAllPlayers, deletePlayer } from "@/server/player-data";
+import { addPlayers, deleteAllPlayers, deletePlayer, removePlayer, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
 import { LEVELS, readiness, type Level } from "@/domain/readiness";
@@ -259,50 +259,19 @@ export async function saveConceptAction(teamId: string, key: string, patch: unkn
 // ---------- roster ----------
 export async function addPlayersAction(teamId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.players_added");
-  // One player per line: "Sam K, QB" or "Sam K 12, X Z"
-  const lines = String(fd.get("players") ?? "")
-    .split(/\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(0, 120);
-  const rows = lines.map((line) => {
-    const [namePart, posPart = ""] = line.split(",");
-    const m = namePart!.trim().match(/^(.*?)(?:\s+#?(\d{1,2}))?$/);
-    return {
-      teamId,
-      name: (m?.[1] ?? namePart!).trim().slice(0, 40),
-      jersey: m?.[2] ?? null,
-      positions: posPart
-        .split(/[\s/]+/)
-        .map((p) => p.trim().toUpperCase())
-        .filter(Boolean)
-        .slice(0, 4),
-    };
-  });
-  if (rows.length) await db.insert(players).values(rows);
+  await addPlayers(teamId, String(fd.get("players") ?? ""));
   revalidatePath(`/t/${teamId}/roster`);
 }
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_updated");
-  await db
-    .update(players)
-    .set({
-      name: String(fd.get("name") ?? "").trim().slice(0, 40) || "Player",
-      jersey: String(fd.get("jersey") ?? "").trim().slice(0, 3) || null,
-      positions: String(fd.get("positions") ?? "")
-        .split(/[\s,/]+/)
-        .map((p) => p.trim().toUpperCase())
-        .filter(Boolean)
-        .slice(0, 4),
-    })
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await updatePlayer(teamId, playerId, { name: String(fd.get("name") ?? ""), jersey: String(fd.get("jersey") ?? ""), positions: String(fd.get("positions") ?? "") });
   revalidatePath(`/t/${teamId}/roster`);
 }
 
 export async function removePlayerAction(teamId: string, playerId: string): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_removed");
-  await db.update(players).set({ active: false }).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await removePlayer(teamId, playerId);
   revalidatePath(`/t/${teamId}/roster`);
 }
 
