@@ -454,6 +454,11 @@ export function MarkClient({ teamId, formations, opponents = [], strengthBy = "r
                           <td className={`py-1.5 pr-2 ${ok === false ? "text-bad" : ok ? "text-ok" : ""}`}>
                             {pretty(f, got[f])}
                             {f === "formation" && result.match && <span className="block text-muted">{result.match.cost.toFixed(1)} yd off on average</span>}
+                            {f === "formation" && result.match?.lookalike && !result.match.lookalike.settled && (
+                              <span className="block text-muted">
+                                Or {result.match.lookalike.name}: same spots, told apart only by who is where ({result.match.lookalike.swaps.map((s) => `${s.ours} or ${s.theirs}`).join(", ")})
+                              </span>
+                            )}
                           </td>
                           <td className="py-1.5 pr-2 tabular-nums">{Math.round(conf[f] * 100)}%</td>
                           <td className="py-1.5">
