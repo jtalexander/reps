@@ -2,9 +2,22 @@ import Link from "next/link";
 import { positionLetters } from "@/server/formations";
 import { getAccess } from "@/shared/access/server";
 import { rosterAccounts } from "@/shared/accounts/server";
-import { gradeIn, gradeLabel, gradeOf, rosterProblems, type RosterProblem } from "@/shared/roster/rules";
+import { gradeIn, gradeLabel, gradeOf, lastGrade, rosterProblems, type RosterProblem } from "@/shared/roster/rules";
+import { liveInvites, type Invite } from "@/shared/roster/invites";
 import { listRoster, type RosterPlayer } from "@/shared/roster/server";
-import { addPlayersAction, deletePlayerAction, removePlayerAction, restorePlayerAction, startSeasonAction, updatePlayerAction } from "../actions";
+import { requestOrigin } from "@/lib/origin";
+import {
+  addPlayersAction,
+  cancelInviteAction,
+  deletePlayerAction,
+  inviteEveryoneAction,
+  makeInviteAction,
+  removePlayerAction,
+  restorePlayerAction,
+  startSeasonAction,
+  updatePlayerAction,
+} from "../actions";
+import { InviteLink } from "./invite-link";
 import { AccountControls } from "./account-controls";
 import { ConfirmButton } from "./confirm-button";
 import { RosterUpload } from "./upload";
@@ -27,11 +40,13 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
   const { team } = access;
   const canEdit = access.can("roster.manage");
   const today = new Date();
-  const [everyone, accounts, letters] = await Promise.all([listRoster(teamId, { includeRemoved: true }), rosterAccounts(teamId), positionLetters(teamId)]);
+  const [everyone, accounts, letters, invites, origin] = await Promise.all([listRoster(teamId, { includeRemoved: true }), rosterAccounts(teamId), positionLetters(teamId), liveInvites(teamId), requestOrigin()]);
   const list = everyone.filter((p) => p.active);
   const removed = everyone.filter((p) => !p.active);
   const season = Number.isInteger(asked) && Math.abs(asked - today.getUTCFullYear()) <= 1 ? asked : nextSeason(today);
   const grade = (p: RosterPlayer) => gradeLabel(gradeOf(p.classYear, today));
+  const uninvited = list.filter((p) => !accounts.has(p.id) && !invites.has(p.id)).length;
+  const status = (p: RosterPlayer) => (accounts.has(p.id) ? "Has an account" : invites.has(p.id) ? "Invited" : "Not invited");
   const claimed = list.filter((p) => accounts.has(p.id)).length;
   const problems = rosterProblems(list, letters);
   const unknownFor = new Map(problems.flatMap((x) => (x.kind === "unknown_position" ? [[x.player.id, x.positions] as const] : [])));
@@ -40,11 +55,18 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
       <div>
         <h1 className="text-4xl">Roster</h1>
         <p className="mt-1 text-sm text-muted">
-          Players join at <strong>/join</strong> with code <span className="font-mono font-bold tracking-widest">{team.joinCode}</span>, pick their name, and make their own account (a username, a password and a parent or guardian&apos;s email). Once a name has an account, nobody else can use it. First name and last initial is enough. <b>Remove</b> takes a player off the roster but keeps their answers; <b>Delete for good</b> erases them, everything they did and their account.
+          Each player gets their own invite link: send it by text or email, and they open it to make their account (a username, a password and a parent or guardian&apos;s email). A link works once, only for that player, for 30 days. First name and last initial is enough. <b>Remove</b> takes a player off the roster but keeps their answers; <b>Delete for good</b> erases them, everything they did and their account.
         </p>
         <p className="mt-1 text-sm text-muted">
           {claimed} of {list.length} {list.length === 1 ? "player has" : "players have"} made an account. Grades move up by themselves on July 1.
         </p>
+        {canEdit && uninvited > 0 && (
+          <form action={inviteEveryoneAction.bind(null, teamId)} className="mt-2">
+            <button className="btn btn-primary">
+              Make invite links for {uninvited} {uninvited === 1 ? "player" : "players"} without one
+            </button>
+          </form>
+        )}
         {!canEdit && <p className="mt-1 text-sm text-muted">The head coach, admins and coordinators change the roster.</p>}
       </div>
       {problems.length > 0 && <RosterChecks problems={problems} letters={letters} />}
@@ -67,7 +89,7 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
               <span className="w-12 tabular-nums text-muted">{p.jersey ? `#${p.jersey}` : "no #"}</span>
               <span className="min-w-24 text-muted">{p.positions.join(" ") || "no positions"}</span>
               <span className="w-20 text-muted">{grade(p)}</span>
-              <span className="text-sm text-muted">{accounts.has(p.id) ? "Has an account" : "No account yet"}</span>
+              <span className="text-sm text-muted">{status(p)}</span>
             </li>
           ))}
         </ul>
@@ -112,13 +134,13 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
               {accounts.has(p.id) ? (
                 <AccountControls teamId={teamId} playerId={p.id} playerName={p.name} username={accounts.get(p.id)!.username ?? ""} />
               ) : (
-                <p className="mt-2 border-t border-line pt-2 text-sm text-muted">No account yet.</p>
+                <InviteRow teamId={teamId} player={p} invite={invites.get(p.id)} url={origin ? `${origin}/i/${invites.get(p.id)?.code}` : `/i/${invites.get(p.id)?.code}`} team={team.name} />
               )}
             </li>
           ))}
         </ul>
       )}
-      {canEdit && list.length > 0 && <NextSeason teamId={teamId} season={season} players={list} />}
+      {canEdit && list.length > 0 && <NextSeason teamId={teamId} season={season} players={list} last={lastGrade(team.level) ?? 12} />}
       {canEdit && removed.length > 0 && (
         <details className="card p-4">
           <summary className="cursor-pointer font-semibold">Removed players ({removed.length})</summary>
@@ -142,14 +164,15 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
 }
 
 /**
- * Start a new season: tick who is coming back. Players who will have graduated
+ * Start a new season: tick who is coming back. Players past the team's last
+ * grade that fall (a middle school's 9th graders, a high school's graduates)
  * start unticked; everyone else ticked. Grades are shown as they will be that fall.
  */
-function NextSeason({ teamId, season, players }: { teamId: string; season: number; players: RosterPlayer[] }) {
+function NextSeason({ teamId, season, players, last }: { teamId: string; season: number; players: RosterPlayer[]; last: number }) {
   const yearEnd = season + 1;
   const fall = (p: RosterPlayer) => (p.classYear ? gradeIn(p.classYear, yearEnd) : null);
   const sorted = [...players].sort((a, b) => (fall(b) ?? -99) - (fall(a) ?? -99) || a.name.localeCompare(b.name));
-  const leaving = sorted.filter((p) => (fall(p) ?? 0) > 12).length;
+  const leaving = sorted.filter((p) => (fall(p) ?? 0) > last).length;
   const noGrade = sorted.filter((p) => !p.classYear).length;
   return (
     <details className="card p-4">
@@ -157,7 +180,7 @@ function NextSeason({ teamId, season, players }: { teamId: string; season: numbe
       <form action={startSeasonAction.bind(null, teamId)} className="mt-2 flex flex-col gap-3">
         <p className="text-sm text-muted">
           Untick anyone who isn&apos;t coming back: they come off the roster and keep their history (Restore brings them back). Grades below are for fall {season}.
-          {leaving > 0 && ` ${leaving} will have graduated and start unticked.`}
+          {leaving > 0 && ` ${leaving} will be past ${last === 12 ? "12th grade" : `${last}th grade`} and start unticked.`}
           {noGrade > 0 && ` ${noGrade} have no grade set.`} Then check numbers and positions above. Starting the{" "}
           <Link href={`?season=${season === nextSeason(new Date()) ? season - 1 : season + 1}`} className="underline">
             {season === nextSeason(new Date()) ? season - 1 : season + 1} season
@@ -168,7 +191,7 @@ function NextSeason({ teamId, season, players }: { teamId: string; season: numbe
           {sorted.map((p) => (
             <li key={p.id}>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name="returning" value={p.id} defaultChecked={(fall(p) ?? 0) <= 12} />
+                <input type="checkbox" name="returning" value={p.id} defaultChecked={(fall(p) ?? 0) <= last} />
                 <span className="flex-1">
                   {p.name} {p.jersey && <span className="text-muted">#{p.jersey}</span>}
                 </span>
@@ -182,6 +205,35 @@ function NextSeason({ teamId, season, players }: { teamId: string; season: numbe
         </ConfirmButton>
       </form>
     </details>
+  );
+}
+
+/** A player without an account: their invite link, or a button to make one. */
+function InviteRow({ teamId, player, invite, url, team }: { teamId: string; player: RosterPlayer; invite: Invite | undefined; url: string; team: string }) {
+  const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (!invite) {
+    return (
+      <form action={makeInviteAction.bind(null, teamId, player.id)} className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm">
+        <span className="text-muted">No account yet. Not invited.</span>
+        <button className="btn btn-ghost text-sm">Make invite link</button>
+      </form>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-sm">
+      <span className="text-muted">
+        Invited {day(invite.createdAt)}, no account yet. The link works until {day(invite.expiresAt)}; a new link replaces it.
+      </span>
+      <InviteLink url={url} name={player.name} team={team} />
+      <span className="flex flex-wrap gap-2">
+        <form action={makeInviteAction.bind(null, teamId, player.id)}>
+          <button className="btn text-sm text-muted underline">New link</button>
+        </form>
+        <form action={cancelInviteAction.bind(null, teamId, player.id)}>
+          <button className="btn text-sm text-muted underline">Cancel link</button>
+        </form>
+      </span>
+    </div>
   );
 }
 

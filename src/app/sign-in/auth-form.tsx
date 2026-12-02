@@ -88,10 +88,7 @@ export function AuthForm({ mode, next, who = "coach" }: { mode: "sign-in" | "sig
             </Link>
           </p>
           <p>
-            New player?{" "}
-            <Link className="font-semibold text-ink underline" href="/join">
-              Join with your team&apos;s code
-            </Link>
+            New player? Open the link your coach sent you.
           </p>
         </div>
       ) : (

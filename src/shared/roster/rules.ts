@@ -150,6 +150,14 @@ export function gradeLabel(grade: number | null): string {
   return ordinal(grade);
 }
 
+/**
+ * The last grade a team at this level has: a middle school's 8th graders and a
+ * high school's seniors move on. Youth teams have no fixed last grade.
+ */
+export function lastGrade(level: string): number | null {
+  return level === "middle_school" ? 8 : level === "high_school" ? 12 : null;
+}
+
 const HS_YEAR: Record<string, number> = { FR: 9, FRESHMAN: 9, SO: 10, SOPH: 10, SOPHOMORE: 10, JR: 11, JUNIOR: 11, SR: 12, SENIOR: 12 };
 
 /**

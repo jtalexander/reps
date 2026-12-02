@@ -140,6 +140,53 @@ describe("coach tools", () => {
     expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).not.toBeNull();
   });
 
+  it("invite links: one live link per player, used once, only for that spot and team", async () => {
+    const { createTeam } = await import("@/server/teams");
+    const inv = await import("@/shared/roster/invites");
+    const { claimSpot } = await import("@/shared/accounts/server");
+    const t = await createTeam(db, ownerId, "Invites", "youth");
+    const u = await createTeam(db, ownerId, "Invites 2", "youth");
+    const [sam, jo, gone] = await db
+      .insert(players)
+      .values([
+        { teamId: t.id, name: "Sam K" },
+        { teamId: t.id, name: "Jo P" },
+        { teamId: t.id, name: "Gone G", active: false },
+      ])
+      .returning();
+    const now = new Date("2026-12-02T12:00:00Z");
+
+    expect(await inv.createInvite(u.id, sam!.id, ownerId, now, db)).toBeNull(); // not that team's player
+    expect(await inv.createInvite(t.id, gone!.id, ownerId, now, db)).toBeNull(); // removed
+    const first = (await inv.createInvite(t.id, sam!.id, ownerId, now, db))!;
+    expect(first.code).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(first.expiresAt.toISOString()).toBe("2027-01-01T12:00:00.000Z");
+    const second = (await inv.createInvite(t.id, sam!.id, ownerId, now, db))!;
+    expect(await inv.inviteByCode(first.code, now, db)).toEqual({ ok: false, reason: "cancelled" }); // the old link stops working
+    const open = await inv.inviteByCode(second.code, now, db);
+    expect(open.ok && open.player.name).toBe("Sam K");
+    expect(await inv.inviteByCode(second.code, new Date("2027-01-02T00:00:00Z"), db)).toEqual({ ok: false, reason: "expired" });
+    expect(await inv.inviteByCode("not-a-real-code-at-all!!", now, db)).toEqual({ ok: false, reason: "unknown" });
+
+    expect(await inv.inviteEveryone(t.id, ownerId, now, db)).toBe(1); // Jo only: Sam has a link, Gone is removed
+    expect([...(await inv.liveInvites(t.id, now, db)).keys()].sort()).toEqual([sam!.id, jo!.id].sort());
+    expect((await inv.liveInvites(u.id, now, db)).size).toBe(0);
+
+    await inv.cancelInvites(u.id, [jo!.id], now, db); // another team can't cancel it
+    expect((await inv.liveInvites(t.id, now, db)).has(jo!.id)).toBe(true);
+    await inv.cancelInvites(t.id, [jo!.id], now, db);
+    expect((await inv.liveInvites(t.id, now, db)).has(jo!.id)).toBe(false);
+
+    // Sam claims with the link: it never works again, and the spot is taken
+    const [kid] = await db.insert(users).values({ name: "Sam K", email: `samk${Date.now()}@x.test`, kind: "player" }).returning();
+    expect(await claimSpot(t.id, sam!.id, kid!.id, db)).toBe(true);
+    expect(await inv.inviteByCode(second.code, now, db)).toEqual({ ok: false, reason: "claimed" });
+    expect(await inv.markInviteUsed(second.id, now, db)).toBe(true);
+    expect(await inv.markInviteUsed(second.id, now, db)).toBe(false);
+    expect(await inv.inviteByCode(second.code, now, db)).toEqual({ ok: false, reason: "used" });
+    expect(await inv.createInvite(t.id, sam!.id, ownerId, now, db)).toBeNull(); // has an account: no new link
+  });
+
   it("counts AI spending per team and warns near the budget", async () => {
     const { createTeam } = await import("@/server/teams");
     const usage = await import("@/teach/usage");

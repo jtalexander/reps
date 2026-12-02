@@ -1,25 +1,12 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
-import { db } from "@/db";
-import { teams } from "@/db/schema";
-import { getSessionUser, normalizeJoinCode } from "@/server/teams";
+import { getSessionUser } from "@/server/teams";
 import { spotsForUser } from "@/shared/accounts/server";
 import { chooseSpotAction, signOutAction } from "./actions";
 
 export const metadata = { title: "Join your team" };
 
-async function go(fd: FormData) {
-  "use server";
-  const code = normalizeJoinCode(String(fd.get("code") ?? ""));
-  if (!code) redirect("/join?e=1");
-  const [team] = await db.select({ id: teams.id }).from(teams).where(eq(teams.joinCode, code));
-  if (!team) redirect("/join?e=1");
-  redirect(`/join/${code}`);
-}
-
-export default async function Join({ searchParams }: PageProps<"/join">) {
-  const { e } = await searchParams;
+/** For players: their teams, or how to join one (the coach sends each player their own link). */
+export default async function Join() {
   const user = await getSessionUser();
   const spots = user ? await spotsForUser(user.id) : [];
   return (
@@ -38,14 +25,9 @@ export default async function Join({ searchParams }: PageProps<"/join">) {
           ))}
         </section>
       )}
-      <form action={go} className="flex flex-col gap-3">
-        <label className="label" htmlFor="code">
-          {spots.length > 0 ? "Join another team with its code" : "Team code from your coach"}
-        </label>
-        <input id="code" name="code" className="input text-center font-mono text-2xl tracking-[0.3em] uppercase" maxLength={8} autoComplete="off" autoCapitalize="characters" required />
-        {e && <p className="rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad">That code didn&apos;t match a team. Check it with your coach.</p>}
-        <button className="btn btn-accent text-base">Next</button>
-      </form>
+      <p className={spots.length > 0 ? "text-sm text-muted" : ""}>
+        {spots.length > 0 ? "To join another team, open the link that team's coach sent you." : "Your coach sends you your own link. Open it to make your account: it's just for you and works once."}
+      </p>
       {user ? (
         <form action={signOutAction} className="text-center text-sm text-muted">
           Signed in as {user.name}. <button className="font-semibold text-ink underline">Sign out</button>

@@ -11,6 +11,7 @@ import { db } from "@/db";
 import { plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
+import { cancelInvites, createInvite, inviteEveryone } from "@/shared/roster/invites";
 import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
@@ -57,7 +58,6 @@ import {
   setPlayConcept,
   unapprovePlay,
 } from "@/server/plays";
-import { newJoinCode } from "@/server/teams";
 import { audit } from "@/shared/access/audit";
 import { requireEditor, requirePermission } from "@/shared/access/server";
 import { titleFromForm } from "./settings/coach-titles";
@@ -285,6 +285,26 @@ export async function startSeasonAction(teamId: string, fd: FormData): Promise<v
   revalidatePath(`/t/${teamId}/roster`);
 }
 
+/** A player's own invite link (any earlier one stops working). */
+export async function makeInviteAction(teamId: string, playerId: string): Promise<void> {
+  const { user } = await requirePermission(teamId, "roster.manage", "roster.invite_made", { playerId });
+  await createInvite(teamId, playerId, user.id);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+export async function cancelInviteAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.invite_cancelled", { playerId });
+  await cancelInvites(teamId, [playerId]);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** Links for every player without an account or a link. */
+export async function inviteEveryoneAction(teamId: string): Promise<void> {
+  const { user } = await requirePermission(teamId, "roster.manage", "roster.invites_made");
+  await inviteEveryone(teamId, user.id);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
 export async function restorePlayerAction(teamId: string, playerId: string): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_restored");
   await restorePlayers(teamId, [playerId]);
@@ -374,12 +394,6 @@ export async function saveTermsAction(teamId: string, terms: unknown): Promise<R
   } catch (err) {
     return fail(err);
   }
-}
-
-export async function resetJoinCodeAction(teamId: string): Promise<void> {
-  const { team } = await requirePermission(teamId, "team.manage", "team.join_code_reset");
-  await db.update(teams).set({ joinCode: newJoinCode(), joinCodeVersion: team.joinCodeVersion + 1 }).where(eq(teams.id, teamId));
-  revalidatePath(`/t/${teamId}/settings`);
 }
 
 // ---------- coaches ----------

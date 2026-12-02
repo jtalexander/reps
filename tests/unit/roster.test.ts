@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { alreadyOnRoster, classYearFrom, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
+import { alreadyOnRoster, classYearFrom, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, lastGrade, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
 import { can, ROLES } from "@/shared/access/permissions";
 
 describe("roster rules", () => {
@@ -61,6 +61,10 @@ describe("grades from the class year", () => {
     expect([fall, summer].map((d) => gradeLabel(gradeOf(2027, d)))).toEqual(["12th", "Graduated"]);
     expect(gradeLabel(gradeOf(null, fall))).toBe("");
     expect([1, 2, 3, 11, 0].map(gradeLabel)).toEqual(["1st", "2nd", "3rd", "11th", "K"]);
+  });
+
+  it("a middle school's last grade is 8th, a high school's 12th, a youth team has none", () => {
+    expect(["middle_school", "high_school", "youth"].map(lastGrade)).toEqual([8, 12, null]);
   });
 
   it("reads a grade or a class year however it's written", () => {
