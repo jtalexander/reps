@@ -3,6 +3,8 @@ import { useMemo, useState, useTransition } from "react";
 import { alreadyOnRoster, gradeLabel, gradeOf, LINES_MAX, parseRosterCsv } from "@/shared/roster/rules";
 import { uploadRosterAction } from "../actions";
 
+const CSV_HOW = "From Google Sheets: File, Download, Comma-separated values (.csv). From Excel or Numbers: Save As (or Export) as CSV.";
+
 /** Upload a roster spreadsheet saved as CSV: see who will be added, then add them. */
 export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array<{ name: string; jersey: string | null }> }) {
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
@@ -17,7 +19,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
     setDone(null);
     if (!f) return setFile(null);
     if (f.size > 500_000) return setDone("That file is too big for a roster.");
-    if (/\.xlsx?$/i.test(f.name)) return setDone("Save the spreadsheet as CSV first (File, Save As or Download, then CSV), and upload that.");
+    if (/\.(xlsx?|numbers|ods)$/i.test(f.name)) return setDone(CSV_HOW);
     setFile({ name: f.name, text: await f.text() });
   }
 
@@ -36,7 +38,7 @@ export function RosterUpload({ teamId, roster }: { teamId: string; roster: Array
         Or upload a roster spreadsheet (CSV)
       </label>
       <p className="text-sm text-muted">
-        Headings in the first row: Name (or First and Last), Number, Position, Grade (or Class of). Only the first name and last initial are kept; any other column, such as email, phone or birthday, is ignored and never saved.
+        Headings in the first row: Name (or First and Last), Number, Position, Grade (or Class of). Only the first name and last initial are kept; any other column, such as email, phone or birthday, is ignored and never saved. {CSV_HOW}
       </p>
       <input id="roster-file" type="file" accept=".csv,text/csv,.txt,.xls,.xlsx" className="text-sm" onChange={(e) => void pick(e.target.files?.[0])} />
       {read?.error && (
