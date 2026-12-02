@@ -561,7 +561,9 @@ export function PlaySvg(props: PlaySvgProps) {
           const isC = p.id === "C";
           const hl = props.highlight === p.id;
           const tap = props.onPlayerTap && !props.pen ? () => props.onPlayerTap!(p.id) : undefined;
-          const r = isLineman(p.id) ? 0.6 : 0.9;
+          // on a small card the players shrink so a bunch or a full backfield doesn't run together
+          const k = props.compact ? 0.68 : 1;
+          const r = (isLineman(p.id) ? 0.6 : 0.9) * k;
           return (
             <g
               key={`${p.id}:${idx}`}
@@ -581,7 +583,7 @@ export function PlaySvg(props: PlaySvgProps) {
               {defense ? (
                 // a defender: his letter in a point-down triangle, facing the offense
                 <path
-                  d={`M${p.x - 1} ${sy(p.y) - 0.75} L${p.x + 1} ${sy(p.y) - 0.75} L${p.x} ${sy(p.y) + 0.95} Z`}
+                  d={`M${p.x - k} ${sy(p.y) - 0.75 * k} L${p.x + k} ${sy(p.y) - 0.75 * k} L${p.x} ${sy(p.y) + 0.95 * k} Z`}
                   fill={hl ? "var(--hl)" : "var(--card)"}
                   stroke="currentColor"
                   strokeWidth={0.18}
@@ -593,11 +595,11 @@ export function PlaySvg(props: PlaySvgProps) {
                 <circle cx={p.x} cy={sy(p.y)} r={r} fill={hl ? "var(--hl)" : "var(--card)"} stroke="currentColor" strokeWidth={0.18} />
               )}
               {defense ? (
-                <text x={p.x} y={sy(p.y) + 0.05} fontSize={p.id.length > 1 ? 0.6 : 0.8} fontWeight={700} textAnchor="middle" fill={hl ? "var(--hl-ink)" : "currentColor"}>
+                <text x={p.x} y={sy(p.y) + 0.05 * k} fontSize={(p.id.length > 1 ? 0.6 : 0.8) * k} fontWeight={700} textAnchor="middle" fill={hl ? "var(--hl-ink)" : "currentColor"}>
                   {p.id}
                 </text>
               ) : !isLineman(p.id) && (
-                <text x={p.x} y={sy(p.y) + 0.38} fontSize={p.id.length > 1 ? 0.8 : 1.05} fontWeight={700} textAnchor="middle" fill={hl ? "var(--hl-ink)" : "currentColor"}>
+                <text x={p.x} y={sy(p.y) + 0.38 * k} fontSize={(p.id.length > 1 ? 0.8 : 1.05) * k} fontWeight={700} textAnchor="middle" fill={hl ? "var(--hl-ink)" : "currentColor"}>
                   {p.id}
                 </text>
               )}

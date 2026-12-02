@@ -299,6 +299,20 @@ export async function coachUnread(teamId: string, coach: CoachRef, database: Db 
   return (await coachInbox(teamId, coach, database)).reduce((n, t) => n + t.unread, 0);
 }
 
+/**
+ * Unread messages in the threads sent to this coach, for the badge in the top
+ * bar on every coach page: reads only (coachInbox also makes sure the position
+ * group threads exist, which isn't needed for a count).
+ */
+export async function coachUnreadForYou(teamId: string, coach: CoachRef, database: Db = db): Promise<number> {
+  const staff = await routingStaff(teamId, database);
+  const rows = await database.select().from(messageThreads).where(eq(messageThreads.teamId, teamId));
+  const yours = rows.filter((t) => forCoach(t, coach.id, staff));
+  if (!yours.length) return 0;
+  const unread = await unreadCounts(teamId, userKey(coach.id), yours.map((t) => t.id), database);
+  return [...unread.values()].reduce((n, u) => n + u, 0);
+}
+
 /** A thread as the staff sees it: everything, including removed messages and who removed them. Opening it marks it read. */
 export async function threadForCoach(teamId: string, coach: CoachRef, threadId: string, database: Db = db) {
   const thread = await getThread(teamId, threadId, database);
