@@ -187,6 +187,40 @@ describe("coach tools", () => {
     expect(await inv.createInvite(t.id, sam!.id, ownerId, now, db)).toBeNull(); // has an account: no new link
   });
 
+  it("one account across teams: class year carries to a new team, a player's reclass changes only current teams", async () => {
+    const { createTeam } = await import("@/server/teams");
+    const r = await import("@/shared/roster/server");
+    const { claimSpot, guardianHasPlayerAccount } = await import("@/shared/accounts/server");
+    const youth = await createTeam(db, ownerId, "Youth", "youth");
+    const high = await createTeam(db, ownerId, "High", "high_school");
+    const club = await createTeam(db, ownerId, "Club", "youth");
+    const stamp = Date.now();
+    const [kid] = await db.insert(users).values({ name: "Ty B", email: `tyb${stamp}@x.test`, kind: "player", guardianEmail: `parent${stamp}@x.test` }).returning();
+    expect(await guardianHasPlayerAccount(`  PARENT${stamp}@x.test `, db)).toBe(true);
+    expect(await guardianHasPlayerAccount(`other${stamp}@x.test`, db)).toBe(false);
+
+    const [old] = await db.insert(players).values({ teamId: youth.id, name: "Ty B", classYear: 2030 }).returning();
+    expect(await claimSpot(youth.id, old!.id, kid!.id, db)).toBe(true);
+    // the high school left it blank: it takes the youth team's year
+    const [hs] = await db.insert(players).values({ teamId: high.id, name: "Ty B" }).returning();
+    expect(await claimSpot(high.id, hs!.id, kid!.id, db)).toBe(true);
+    expect((await r.rosterPlayer(high.id, hs!.id, {}, db))!.classYear).toBe(2030);
+    // the club coach already set one: theirs stays
+    const [cl] = await db.insert(players).values({ teamId: club.id, name: "Ty B", classYear: 2031 }).returning();
+    expect(await claimSpot(club.id, cl!.id, kid!.id, db)).toBe(true);
+    expect((await r.rosterPlayer(club.id, cl!.id, {}, db))!.classYear).toBe(2031);
+
+    // he leaves the youth team, then reclasses himself: current teams change, the youth team's history doesn't
+    await r.removePlayer(youth.id, old!.id, db);
+    const fall = new Date("2026-10-15T12:00:00Z");
+    expect(await r.setOwnClassYear(kid!.id, "2099", fall, db)).toBeNull();
+    expect(await r.setOwnClassYear(kid!.id, "2026", fall, db)).toBeNull(); // already graduated
+    const changed = await r.setOwnClassYear(kid!.id, "2031", fall, db);
+    expect(changed!.map((c) => c.teamId).sort()).toEqual([high.id, club.id].sort());
+    expect((await r.rosterPlayer(high.id, hs!.id, {}, db))!.classYear).toBe(2031);
+    expect((await r.rosterPlayer(youth.id, old!.id, {}, db))!.classYear).toBe(2030);
+  });
+
   it("counts AI spending per team and warns near the budget", async () => {
     const { createTeam } = await import("@/server/teams");
     const usage = await import("@/teach/usage");

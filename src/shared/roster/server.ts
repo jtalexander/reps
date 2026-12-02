@@ -13,7 +13,7 @@ import "server-only";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db, players, type Db } from "@/shared/db";
 import { deleteAccountIfUnused } from "@/shared/accounts/server";
-import { alreadyOnRoster, classYearFrom, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
+import { alreadyOnRoster, classYearFrom, schoolYearEnd, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
 
 export type RosterPlayer = typeof players.$inferSelect;
 
@@ -69,6 +69,23 @@ export async function updatePlayer(teamId: string, playerId: string, input: { na
       ...(input.grade === undefined ? {} : { classYear: classYearFrom(input.grade, today) }),
     })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+}
+
+/**
+ * A player sets their own graduation year (a reclass, or a team that never set
+ * it). It changes every team they are on now; teams they have left keep the year
+ * they had, so history stays as it was. A grade ("10") or a year ("2029"), still
+ * in school. Returns the spots changed, or null when the input isn't a class year.
+ */
+export async function setOwnClassYear(userId: string, raw: string, today = new Date(), database: Db = db): Promise<Array<{ teamId: string; playerId: string }> | null> {
+  const year = classYearFrom(raw, today);
+  const end = schoolYearEnd(today);
+  if (!year || year < end || year > end + 12) return null;
+  return database
+    .update(players)
+    .set({ classYear: year })
+    .where(and(eq(players.userId, userId), eq(players.active, true)))
+    .returning({ teamId: players.teamId, playerId: players.id });
 }
 
 /**

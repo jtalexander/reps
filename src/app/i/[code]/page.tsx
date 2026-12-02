@@ -18,7 +18,7 @@ const WHY: Record<string, string> = {
 /** A player's own invite link: make an account for this roster spot, or add it to the account they have. */
 export default async function Invite({ params, searchParams }: PageProps<"/i/[code]">) {
   const { code } = await params;
-  const { e, u, g } = await searchParams;
+  const { e, u, g, dup } = await searchParams;
   const found = await inviteByCode(code);
   const user = await getSessionUser();
   const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -99,6 +99,20 @@ export default async function Invite({ params, searchParams }: PageProps<"/i/[co
           <input id="guardianEmail" name="guardianEmail" type="email" className="input" defaultValue={text(g)} autoComplete="off" required />
           <p className="mt-1 text-xs text-muted">Not yours. We tell them you joined, and it&apos;s where a password reset goes if you forget yours.</p>
         </div>
+        {dup === "1" && (
+          <div className="flex flex-col gap-2 rounded-lg bg-bad-bg px-3 py-2 text-sm">
+            <p>
+              That parent email is already on a RepWon player account. If it&apos;s yours from another team,{" "}
+              <Link className="font-semibold underline" href={`/sign-in?next=${encodeURIComponent(`/i/${code}`)}`}>
+                sign in
+              </Link>{" "}
+              and open this link again: you keep one account for every team. Forgot your password? A coach on your other team can set a new one.
+            </p>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="differentPlayer" value="1" /> I&apos;m a different player (a brother or sister)
+            </label>
+          </div>
+        )}
         {error}
         <button className="btn btn-accent text-base">Make my account</button>
       </form>

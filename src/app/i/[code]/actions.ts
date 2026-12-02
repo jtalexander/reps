@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { setStudyChoice } from "@/server/player-session";
 import { getSessionUser } from "@/server/teams";
 import { audit } from "@/shared/access/audit";
-import { AccountError, claimSpot, createPlayerAccount } from "@/shared/accounts/server";
+import { AccountError, claimSpot, createPlayerAccount, guardianHasPlayerAccount } from "@/shared/accounts/server";
 import { inviteByCode, markInviteUsed } from "@/shared/roster/invites";
 
 /** A player opens their link and makes their account for that roster spot. */
@@ -16,6 +16,10 @@ export async function createAccountFromInviteAction(code: string, fd: FormData) 
   const guardianEmail = String(fd.get("guardianEmail") ?? "").trim();
   const password = String(fd.get("password") ?? "");
   const { team, player, invite } = found;
+  // one account for every team: a parent email already on a player account is probably this player again
+  if (!fd.get("differentPlayer") && (await guardianHasPlayerAccount(guardianEmail))) {
+    redirect(`/i/${code}?${new URLSearchParams({ dup: "1", u: username.slice(0, 40), g: guardianEmail.slice(0, 254) })}`);
+  }
   let userId: string;
   try {
     ({ userId } = await createPlayerAccount({ teamId: team.id, playerId: player.id, username, password, guardianEmail }));
