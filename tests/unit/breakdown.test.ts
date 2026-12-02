@@ -5,7 +5,8 @@ import { MarkedFrameSchema, solveFrame, type Landmark } from "@/breakdown/markin
 import { readFormation } from "@/breakdown/rules/formation";
 import { lineupFromRead } from "@/breakdown/rules/lineup";
 import { genericFormation, genericFormationOf, genericPlay } from "@/breakdown/rules/name";
-import { lineupDistance, matchFormation } from "@/breakdown/rules/match";
+import { identify, jerseyOfTrack } from "@/breakdown/rules/identity";
+import { lineupDistance, matchFormation, positionsByJersey } from "@/breakdown/rules/match";
 import { gradeDrawing } from "@/domain/draw-grade";
 import { emptyPlay } from "@/domain/play";
 import { groupsOf } from "@/server/messages";
@@ -165,6 +166,103 @@ describe("the team's name for it", () => {
     const m = matchFormation(readFormation(proIRight).players, saved)!;
     expect(m.cost).toBeGreaterThan(3);
     expect(m.confidence).toBeLessThan(0.4);
+  });
+
+  describe("same spots, different players (Z outside or H outside)", () => {
+    const OL = ["LT", "LG", "C", "RG", "RT"];
+    // tripsRight skill order: far left, inside slot, middle slot, outside right, QB, back
+    const lineup = (name: string, ids: string[]) => ({ name, players: tripsRight.map((p, i) => ({ id: [...OL, ...ids][i]!, x: p.x, y: p.y })) });
+    const zOut = lineup("Trips Right", ["X", "H", "Y", "Z", "QB", "RB"]);
+    const hOut = lineup("Trey Right", ["X", "Z", "Y", "H", "QB", "RB"]);
+    const outsideRight = (p: { x: number }) => p.x > 15;
+    const seen = (may?: string[]) => readFormation(tripsRight).players.map((p) => (outsideRight(p) && may ? { ...p, may } : p));
+
+    it("without knowing who anyone is, says it is a guess and which spots decide it", () => {
+      const m = matchFormation(seen(), [zOut, hOut])!;
+      expect(m.lookalike).not.toBeNull();
+      expect(m.lookalike!.settled).toBe(false);
+      expect(m.confidence).toBeLessThanOrEqual(0.3);
+      const swaps = m.lookalike!.swaps.map((s) => [s.ours, s.theirs].sort().join("/"));
+      expect(swaps).toEqual(["H/Z", "H/Z"]);
+    });
+
+    it("the Z read outside picks Trips Right; the H picks Trey Right", () => {
+      const z = matchFormation(seen(["Z"]), [hOut, zOut])!;
+      expect(z.name).toBe("Trips Right");
+      expect(z.lookalike).toMatchObject({ name: "Trey Right", settled: true });
+      expect(z.confidence).toBeGreaterThan(0.6);
+      expect(z.misplaced).toBe(0);
+
+      const h = matchFormation(seen(["h"]), [zOut, hOut])!;
+      expect(h.name).toBe("Trey Right");
+      expect(h.lookalike?.settled).toBe(true);
+    });
+
+    it("a player who plays both Z and H settles nothing", () => {
+      const m = matchFormation(seen(["Z", "H"]), [zOut, hOut])!;
+      expect(m.lookalike?.settled).toBe(false);
+      expect(m.confidence).toBeLessThanOrEqual(0.3);
+    });
+
+    it("a different formation is not a lookalike", () => {
+      const m = matchFormation(readFormation(tripsRight).players, [zOut, saved[0]!])!;
+      expect(m.name).toBe("Trips Right");
+      expect(m.lookalike).toBeNull();
+    });
+
+    it("a number read anywhere on the track, voted on the roster, settles the formation", () => {
+      const roster = [
+        { jersey: "12", positions: ["Z"] },
+        { jersey: "4", positions: ["H"] },
+        { jersey: "2", positions: ["X"] },
+      ];
+      const byJersey = positionsByJersey(roster);
+      const numbers = roster.map((r) => r.jersey);
+      // walking out of the huddle the number was clear; at the line, once misread as "1"
+      const reads = [
+        { t: 0.4, number: "12", confidence: 0.9 },
+        { t: 0.6, number: "12", confidence: 0.8 },
+        { t: 1.1, number: "#12", confidence: 0.7 },
+        { t: 3.0, number: "1", confidence: 0.4 },
+      ];
+      const j = jerseyOfTrack(reads, numbers);
+      expect(j.number).toBe("12");
+      expect(j.confidence).toBeGreaterThan(0.8);
+      expect(j.confidence).toBeLessThan(1);
+
+      const players = readFormation(tripsRight).players;
+      const trackOf = players.map((p, i) => (outsideRight(p) ? 77 : i < 5 ? null : 100 + i));
+      const known = identify(players, trackOf, new Map([[77, j]]), byJersey);
+      expect(known.filter((p) => p.may).map((p) => p.may)).toEqual([["Z"]]);
+      expect(matchFormation(known, [hOut, zOut])!).toMatchObject({ name: "Trips Right", lookalike: { settled: true } });
+
+      // one glimpse is not enough to call it
+      const glimpse = jerseyOfTrack([{ t: 2, number: "4", confidence: 0.6 }], numbers);
+      expect(glimpse.number).toBe("4");
+      expect(glimpse.confidence).toBeLessThan(0.7);
+      expect(identify(players, trackOf, new Map([[77, glimpse]]), byJersey).some((p) => p.may)).toBe(false);
+
+      // torn between two roster numbers: not confident, and says which
+      const torn = jerseyOfTrack([...reads.slice(0, 2), { t: 2, number: "4", confidence: 0.9 }, { t: 2.2, number: "4", confidence: 0.8 }], numbers);
+      expect(torn.confidence).toBeLessThan(0.7);
+      expect(torn.rival).not.toBeNull();
+
+      // nothing on the roster read
+      expect(jerseyOfTrack([{ t: 1, number: "88", confidence: 0.9 }], numbers)).toMatchObject({ number: null, confidence: 0 });
+    });
+
+    it("jersey numbers to positions from the roster, shared numbers merged", () => {
+      const by = positionsByJersey([
+        { jersey: "12", positions: ["Z"] },
+        { jersey: "#4", positions: ["H", "RB"] },
+        { jersey: "4", positions: ["h", "X"] },
+        { jersey: "0", positions: ["QB"] },
+        { jersey: "00", positions: ["Y"] },
+        { jersey: "9", positions: ["X"], active: false },
+        { jersey: null, positions: ["QB"] },
+      ]);
+      expect(Object.fromEntries(by)).toEqual({ "12": ["Z"], "4": ["H", "RB", "X"], "0": ["QB"], "00": ["Y"] });
+    });
   });
 
   it("no saved formations, no name", () => {

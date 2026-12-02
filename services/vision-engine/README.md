@@ -19,6 +19,7 @@ Checked on one public sample clip (two basketball players, 1080p) on a CPU: both
 - Anything for a moving or drone camera.
 - Running as a service on a GPU: today it is a command you run on a clip.
 - Re-joining a track that was lost and found again.
+- Reading jersey numbers. The result already has the place for them: each track's `jersey_reads` (every read, with a time and a confidence; empty today). The engine reports reads, not a verdict; the web app votes across the track against the roster (`src/breakdown/rules/identity.ts`). Reads anywhere in the clip count, so a number seen walking out of the huddle names the player at the snap, as long as the track holds. That makes re-joining lost tracks matter more. The model needs a permissive licence like everything else here.
 
 ## Run it
 
