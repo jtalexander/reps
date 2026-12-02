@@ -4,6 +4,9 @@ import type { QuizMode } from "@/domain/srs";
 import { QUIZ_TYPES } from "@/domain/quiz";
 import { requirePlayer, setStudyChoice, signOutPlayer } from "@/server/player-session";
 import { answerQuestion, startSession } from "@/server/quiz";
+import { getSessionUser } from "@/server/teams";
+import { audit } from "@/shared/access/audit";
+import { setOwnClassYear } from "@/shared/roster/server";
 
 const MODES = new Set<string>(["mixed", "speed", ...QUIZ_TYPES]);
 
@@ -38,4 +41,15 @@ export async function switchPositionAction(fd: FormData) {
 export async function leaveAction() {
   await signOutPlayer();
   redirect("/");
+}
+
+/** The player's own graduation year, for every team they're on now (a reclass, say). Each team's log records it. */
+export async function setClassYearAction(fd: FormData) {
+  await requirePlayer();
+  const user = await getSessionUser();
+  if (!user) redirect("/join");
+  const changed = await setOwnClassYear(user.id, String(fd.get("classYear") ?? ""));
+  if (!changed) redirect("/study/account?year=bad");
+  for (const c of changed) await audit(c.teamId, { id: user.id, name: user.name }, "roster.class_year_set_by_player", { playerId: c.playerId });
+  redirect("/study/account?year=saved");
 }

@@ -9,13 +9,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { asInviteRole, INVITE_ROLES, listCoaches } from "@/server/coaches";
 import { asRole, ROLE_HELP, ROLE_LABEL } from "@/shared/access/permissions";
-import { playerDataCounts } from "@/server/player-data";
+import { rosterCounts } from "@/shared/roster/server";
 import {
   deleteAllPlayersAction,
   newCoachInviteAction,
   setCoachTitleAction,
   removeCoachAction,
-  resetJoinCodeAction,
   saveRouteTreeAction,
   saveSettingsAction,
   stopCoachInviteAction,
@@ -50,7 +49,7 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   // the head coach and admins manage the team
   const owner = role === "owner" || role === "admin";
   const coaches = await listCoaches(teamId);
-  const data = await playerDataCounts(teamId);
+  const data = await rosterCounts(teamId);
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
   const inviteUrl = team.coachInviteCode ? `${site}/coach/join/${team.coachInviteCode}` : null;
@@ -58,14 +57,6 @@ export default async function Settings({ params, searchParams }: PageProps<"/t/[
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-4xl">Settings</h1>
-      <section className="card flex flex-col gap-2 p-4">
-        <h2 className="font-semibold">Join code</h2>
-        <p className="font-mono text-3xl font-bold tracking-[0.3em]">{team.joinCode}</p>
-        <p className="text-sm text-muted">Players go to this site, tap &ldquo;I&apos;m a player&rdquo;, and type the code. Resetting it stops the old code from working for new players. Players who already made their account stay signed in; to take a player&apos;s access away, use the Roster.</p>
-        <form action={resetJoinCodeAction.bind(null, teamId)}>
-          <button className="btn btn-ghost">Reset code</button>
-        </form>
-      </section>
       <form action={saveSettingsAction.bind(null, teamId)} className="card flex flex-col gap-3 p-4">
         <h2 className="font-semibold">Team</h2>
         <div>

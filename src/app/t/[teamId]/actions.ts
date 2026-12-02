@@ -8,10 +8,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { players, plays, studySets, teams } from "@/db/schema";
+import { plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
-import { deleteAllPlayers, deletePlayer } from "@/server/player-data";
+import { cancelInvites, createInvite, inviteEveryone } from "@/shared/roster/invites";
+import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
 import { LEVELS, readiness, type Level } from "@/domain/readiness";
@@ -57,7 +58,6 @@ import {
   setPlayConcept,
   unapprovePlay,
 } from "@/server/plays";
-import { newJoinCode } from "@/server/teams";
 import { audit } from "@/shared/access/audit";
 import { requireEditor, requirePermission } from "@/shared/access/server";
 import { titleFromForm } from "./settings/coach-titles";
@@ -259,50 +259,61 @@ export async function saveConceptAction(teamId: string, key: string, patch: unkn
 // ---------- roster ----------
 export async function addPlayersAction(teamId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.players_added");
-  // One player per line: "Sam K, QB" or "Sam K 12, X Z"
-  const lines = String(fd.get("players") ?? "")
-    .split(/\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(0, 120);
-  const rows = lines.map((line) => {
-    const [namePart, posPart = ""] = line.split(",");
-    const m = namePart!.trim().match(/^(.*?)(?:\s+#?(\d{1,2}))?$/);
-    return {
-      teamId,
-      name: (m?.[1] ?? namePart!).trim().slice(0, 40),
-      jersey: m?.[2] ?? null,
-      positions: posPart
-        .split(/[\s/]+/)
-        .map((p) => p.trim().toUpperCase())
-        .filter(Boolean)
-        .slice(0, 4),
-    };
-  });
-  if (rows.length) await db.insert(players).values(rows);
+  await addPlayers(teamId, String(fd.get("players") ?? ""));
   revalidatePath(`/t/${teamId}/roster`);
 }
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_updated");
-  await db
-    .update(players)
-    .set({
-      name: String(fd.get("name") ?? "").trim().slice(0, 40) || "Player",
-      jersey: String(fd.get("jersey") ?? "").trim().slice(0, 3) || null,
-      positions: String(fd.get("positions") ?? "")
-        .split(/[\s,/]+/)
-        .map((p) => p.trim().toUpperCase())
-        .filter(Boolean)
-        .slice(0, 4),
-    })
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await updatePlayer(teamId, playerId, { name: String(fd.get("name") ?? ""), jersey: String(fd.get("jersey") ?? ""), positions: String(fd.get("positions") ?? ""), grade: String(fd.get("grade") ?? "") });
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** A roster spreadsheet saved as CSV, read again here (the browser's preview is only a preview). */
+export async function uploadRosterAction(teamId: string, csv: string): Promise<{ added: number; alreadyOn: number; error: string | null }> {
+  await requirePermission(teamId, "roster.manage", "roster.file_uploaded");
+  if (csv.length > 500_000) return { added: 0, alreadyOn: 0, error: "That file is too big for a roster." };
+  const result = await addPlayersFromCsv(teamId, csv);
+  revalidatePath(`/t/${teamId}/roster`);
+  return result;
+}
+
+/** New season: the ticked players stay, everyone else comes off the roster (history kept). */
+export async function startSeasonAction(teamId: string, fd: FormData): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.season_started");
+  await startSeason(teamId, fd.getAll("returning").map(String));
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** A player's own invite link (any earlier one stops working). */
+export async function makeInviteAction(teamId: string, playerId: string): Promise<void> {
+  const { user } = await requirePermission(teamId, "roster.manage", "roster.invite_made", { playerId });
+  await createInvite(teamId, playerId, user.id);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+export async function cancelInviteAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.invite_cancelled", { playerId });
+  await cancelInvites(teamId, [playerId]);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** Links for every player without an account or a link. */
+export async function inviteEveryoneAction(teamId: string): Promise<void> {
+  const { user } = await requirePermission(teamId, "roster.manage", "roster.invites_made");
+  await inviteEveryone(teamId, user.id);
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+export async function restorePlayerAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.player_restored");
+  await restorePlayers(teamId, [playerId]);
   revalidatePath(`/t/${teamId}/roster`);
 }
 
 export async function removePlayerAction(teamId: string, playerId: string): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_removed");
-  await db.update(players).set({ active: false }).where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  await removePlayer(teamId, playerId);
   revalidatePath(`/t/${teamId}/roster`);
 }
 
@@ -383,12 +394,6 @@ export async function saveTermsAction(teamId: string, terms: unknown): Promise<R
   } catch (err) {
     return fail(err);
   }
-}
-
-export async function resetJoinCodeAction(teamId: string): Promise<void> {
-  const { team } = await requirePermission(teamId, "team.manage", "team.join_code_reset");
-  await db.update(teams).set({ joinCode: newJoinCode(), joinCodeVersion: team.joinCodeVersion + 1 }).where(eq(teams.id, teamId));
-  revalidatePath(`/t/${teamId}/settings`);
 }
 
 // ---------- coaches ----------

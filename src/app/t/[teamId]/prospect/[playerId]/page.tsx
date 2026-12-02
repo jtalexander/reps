@@ -116,10 +116,10 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
                 The roster keeps &ldquo;{player.name}&rdquo;. A full name here is shown to recruiters only once the profile is published.
               </span>
             </label>
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="label">Graduation year</span>
-              <input name="gradYear" type="number" min={2000} max={2100} defaultValue={profile.gradYear ?? ""} className="input" placeholder="2028" />
-            </label>
+              <span className="py-2">{player.classYear ? `Class of ${player.classYear}` : "Not set"}</span>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="label">Weight (lb)</span>
               <input name="weightLb" type="number" min={50} max={500} defaultValue={profile.weightLb ?? ""} className="input" />
@@ -132,7 +132,7 @@ export default async function ProspectPlayer({ params, searchParams }: PageProps
               </span>
             </div>
             <p className="self-end text-sm text-muted">
-              Positions and jersey come from the{" "}
+              Positions, jersey and graduation year come from the{" "}
               <Link href={`/t/${teamId}/roster`} className="underline">
                 Roster
               </Link>

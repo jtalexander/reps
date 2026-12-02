@@ -113,7 +113,8 @@ describe("publishing and consent", () => {
   it("shows a published profile with only the groups switched on, and nothing about the guardian", async () => {
     const { saveProfile, getSettings, setGroup } = await P();
     const { addHighlight } = await X();
-    await saveProfile(teamA, sam, { displayName: "Sam Keller", gradYear: 2028, heightIn: 74, weightLb: 190, bio: "Two-year starter." }, db);
+    await saveProfile(teamA, sam, { displayName: "Sam Keller", heightIn: 74, weightLb: 190, bio: "Two-year starter." }, db);
+    await db.update(players).set({ classYear: 2028 }).where(eq(players.id, sam)); // the roster owns the class year
     await addHighlight(teamA, sam, { title: "Junior season", url: "hudl.com/video/3/1/abc" }, db);
     const { settingsBySlug, publicProfileByToken, publicCards } = await PUB();
     const settings = (await settingsBySlug((await getSettings(teamA, db)).slug, db))!;
@@ -414,7 +415,7 @@ describe("highlights and camps", () => {
 
 describe("deleting a player", () => {
   it("removes everything Prospect holds about them", async () => {
-    const { deletePlayer } = await import("@/server/player-data");
+    const { deletePlayer } = await import("@/shared/roster/server");
     const count = async () => {
       const tables = [prospectProfiles, prospectConsents, prospectWorkouts, prospectResults, prospectTrainerGrants, prospectHighlights] as const;
       let n = 0;

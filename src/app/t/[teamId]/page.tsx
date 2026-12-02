@@ -61,7 +61,7 @@ export default async function Dashboard({ params }: PageProps<"/t/[teamId]">) {
   if (install.length > installApproved) steps.push({ label: `${s(install.length - installApproved, "play")} in this week's install to check`, detail: "Players only study and get quizzed on plays you've approved.", href: "/install" });
   if (forMe.length) steps.push({ label: `${s(forMe.length, "player question")} waiting`, detail: "Sent to you by your players.", href: "/messages" });
   if (roster.length === 0) steps.push({ label: "Add your players", detail: "First name, last initial, number and positions.", href: "/roster" });
-  else if (accounts < roster.length) steps.push({ label: `${s(roster.length - accounts, "player")} without an account`, detail: `They join with the team code ${team.joinCode}.`, href: "/roster" });
+  else if (accounts < roster.length) steps.push({ label: `${s(roster.length - accounts, "player")} without an account`, detail: "Send each one their own invite link from the Roster.", href: "/roster" });
   if (toCheck > 0) steps.push({ label: `${s(toCheck, "play")} to check before players see them`, detail: "Each takes about a minute.", href: "/plays" });
   if (gaps > 0) steps.push({ label: `${s(gaps, "question")} from Reps about your playbook`, detail: "Answer them so lessons can be approved.", href: "/teach" });
   const [next, ...waiting] = steps;
@@ -70,7 +70,7 @@ export default async function Dashboard({ params }: PageProps<"/t/[teamId]">) {
     { done: plays.length > 0, label: "Upload your playbook", href: "/uploads" },
     { done: stats.approved > 0, label: "Approve your first plays", href: "/plays" },
     { done: roster.length > 0, label: "Add your players", href: "/roster" },
-    { done: accounts > 0, label: `Players make accounts with ${team.joinCode}`, href: "/roster" },
+    { done: accounts > 0, label: "Send players their invite links", href: "/roster" },
     { done: install.length > 0, label: "Pick this week's install", href: "/install" },
   ];
   const setupDone = setup.filter((x) => x.done).length;
@@ -135,7 +135,7 @@ export default async function Dashboard({ params }: PageProps<"/t/[teamId]">) {
       <section aria-label="Key numbers" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Tile href={`${base}/plays`} label="Plays approved" value={String(stats.approved)} of={`of ${plays.length}`} bar={plays.length ? stats.approved / plays.length : 0} tone="ok" note="Only approved plays reach quizzes" />
         <Tile href={`${base}/install`} label="This week's install" value={String(install.length)} of={install.length === 1 ? "play" : "plays"} bar={install.length ? installApproved / install.length : 0} tone="brand" note={install.length ? `${installApproved} approved` : "Nothing picked yet"} />
-        <Tile href={`${base}/results`} label="Players studying" value={String(studied)} of={`of ${roster.length}`} bar={roster.length ? studied / roster.length : 0} tone="brand" note={`Last 7 days · code ${team.joinCode}`} />
+        <Tile href={`${base}/results`} label="Players studying" value={String(studied)} of={`of ${roster.length}`} bar={roster.length ? studied / roster.length : 0} tone="brand" note="Last 7 days" />
         <Tile
           href={`${base}/results`}
           label="Team quiz score"

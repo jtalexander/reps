@@ -9,7 +9,7 @@
  */
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { authAccounts, players, sessions, teams, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -56,6 +56,21 @@ export async function usernameTaken(username: string, database: Db = db): Promis
 }
 
 /**
+ * Whether a player account already gives this parent or guardian email. A player
+ * keeps one account for every team, so a match usually means "sign in instead";
+ * it can also be a brother or sister, so it is a question, never a block.
+ */
+export async function guardianHasPlayerAccount(email: string, database: Db = db): Promise<boolean> {
+  if (!looksLikeEmail(email)) return false;
+  const [row] = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.kind, "player"), eq(users.guardianEmail, normalizeEmail(email))))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
  * Give a roster spot to an account, if nobody holds it. One statement, so two
  * people tapping the same name at once can't both get it.
  */
@@ -71,7 +86,21 @@ export async function claimSpot(teamId: string, playerId: string, userId: string
     .set({ userId })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true), isNull(players.userId)))
     .returning({ id: players.id });
-  return rows.length === 1;
+  if (rows.length !== 1) return false;
+  // a new team starts from the class year the player's other teams have, unless the coach already set one
+  const [prior] = await database
+    .select({ classYear: players.classYear })
+    .from(players)
+    .where(and(eq(players.userId, userId), ne(players.id, playerId), isNotNull(players.classYear)))
+    .orderBy(desc(players.active), desc(players.updatedAt))
+    .limit(1);
+  if (prior?.classYear) {
+    await database
+      .update(players)
+      .set({ classYear: prior.classYear })
+      .where(and(eq(players.teamId, teamId), eq(players.id, playerId), isNull(players.classYear)));
+  }
+  return true;
 }
 
 export interface NewPlayerAccount {
