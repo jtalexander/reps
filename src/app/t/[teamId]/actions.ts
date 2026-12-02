@@ -12,6 +12,7 @@ import { plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
 import { cancelInvites, createInvite, inviteEveryone } from "@/shared/roster/invites";
+import { renameProgram, setOnTeam } from "@/shared/roster/program";
 import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
@@ -27,7 +28,7 @@ import { assignSchemes } from "@/teach/assign-schemes";
 import { deleteView, saveView, type PlaybookView } from "@/server/playbook";
 import { deleteFormation, saveFormation } from "@/server/formations";
 import type { TeamFormation } from "@/domain/formations";
-import { teamsForUser } from "@/server/teams";
+import { addTeamToProgram, teamsForUser } from "@/server/teams";
 import type { TeamScheme } from "@/domain/blocking";
 import { checkBatches, ensureBatchRead } from "@/teach/read-batch";
 import { nameDrawnPlay, type NameGuess } from "@/teach/name-drawing";
@@ -305,6 +306,17 @@ export async function inviteEveryoneAction(teamId: string): Promise<void> {
   revalidatePath(`/t/${teamId}/roster`);
 }
 
+/**
+ * Program roster: put a kid of the program on another team (tick) or take them
+ * off it (untick). Needs roster.manage on the team being changed, not this one.
+ */
+export async function setOnTeamAction(teamId: string, personId: string, targetTeamId: string, on: boolean): Promise<void> {
+  await requirePermission(targetTeamId, "roster.manage", on ? "roster.player_added_to_team" : "roster.player_taken_off_team", { personId, from: teamId });
+  await setOnTeam(targetTeamId, personId, on);
+  revalidatePath(`/t/${teamId}/roster`);
+  revalidatePath(`/t/${targetTeamId}/roster`);
+}
+
 export async function restorePlayerAction(teamId: string, playerId: string): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_restored");
   await restorePlayers(teamId, [playerId]);
@@ -394,6 +406,21 @@ export async function saveTermsAction(teamId: string, terms: unknown): Promise<R
   } catch (err) {
     return fail(err);
   }
+}
+
+// ---------- program ----------
+/** Add a team (JV Blue next to Varsity) to this team's program; the coach adding it is its head coach. */
+export async function addProgramTeamAction(teamId: string, fd: FormData): Promise<void> {
+  const { user } = await requirePermission(teamId, "team.manage", "program.team_added", { name: String(fd.get("name") ?? "").slice(0, 60) });
+  const team = await addTeamToProgram(teamId, user.id, String(fd.get("name") ?? ""), undefined, String(fd.get("thisName") ?? ""));
+  revalidatePath(`/t/${teamId}/settings`);
+  redirect(`/t/${team.id}/settings?added=1`);
+}
+
+export async function renameProgramAction(teamId: string, fd: FormData): Promise<void> {
+  await requirePermission(teamId, "team.manage", "program.renamed");
+  await renameProgram(teamId, String(fd.get("name") ?? ""));
+  revalidatePath(`/t/${teamId}/settings`);
 }
 
 // ---------- coaches ----------

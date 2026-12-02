@@ -13,6 +13,7 @@ import "server-only";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db, players, type Db } from "@/shared/db";
 import { deleteAccountIfUnused } from "@/shared/accounts/server";
+import { syncPerson } from "./program";
 import { alreadyOnRoster, classYearFrom, schoolYearEnd, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
 
 export type RosterPlayer = typeof players.$inferSelect;
@@ -69,6 +70,8 @@ export async function updatePlayer(teamId: string, playerId: string, input: { na
       ...(input.grade === undefined ? {} : { classYear: classYearFrom(input.grade, today) }),
     })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  // name and class year are the kid's, the same on every team of the program
+  await syncPerson(teamId, playerId, database);
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * Player invite links: the only way a player makes an account. Each roster spot
- * gets its own link (/i/<code>), good once, for 30 days, for that spot alone. A
+ * Player invite links: the only way a player makes an account. Each kid gets one
+ * link (/i/<code>), good once, for 30 days, for that kid alone: in a program it
+ * covers every team they're on (making the account claims all their spots). A
  * coach can copy it again, make a new one (the old one stops working) or cancel
  * it. There is no team code any more: nobody can claim a name that isn't theirs.
  *
@@ -11,6 +12,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { db, playerInvites, players, teams, type Db } from "@/shared/db";
+import { programOf } from "./program";
 
 export const INVITE_DAYS = 30;
 const isId = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -29,7 +31,7 @@ export async function createInvite(teamId: string, playerId: string, createdBy: 
     .from(players)
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true), isNull(players.userId)));
   if (!player) return null;
-  await cancelInvites(teamId, [playerId], now, database);
+  await cancelInvites(teamId, [playerId], now, database); // one live link per kid, across the program
   const [row] = await database
     .insert(playerInvites)
     .values({ teamId, playerId, code: newCode(), createdBy, createdAt: now, expiresAt: new Date(now.getTime() + INVITE_DAYS * 86_400_000) })
@@ -49,24 +51,52 @@ export async function inviteEveryone(teamId: string, createdBy: string | null, n
   return made;
 }
 
+/**
+ * These spots of this team, and the same kids' spots on the program's other
+ * teams: one kid, one link. Returns this team's spot id for every spot id.
+ */
+async function kidSpots(teamId: string, playerIds: string[] | null, database: Db): Promise<Map<string, string>> {
+  const program = await programOf(teamId, database);
+  if (!program) return new Map();
+  const mine = await database
+    .select({ id: players.id, personId: players.personId })
+    .from(players)
+    .where(playerIds ? and(eq(players.teamId, teamId), inArray(players.id, playerIds)) : eq(players.teamId, teamId));
+  if (!mine.length) return new Map();
+  const here = new Map(mine.map((m) => [m.personId, m.id]));
+  const all = await database
+    .select({ id: players.id, personId: players.personId })
+    .from(players)
+    .where(and(inArray(players.personId, [...here.keys()]), inArray(players.teamId, program.teams.map((t) => t.id))));
+  return new Map(all.map((a) => [a.id, here.get(a.personId)!]));
+}
+
+/** Stop these players' links, including one made for the same kid on another team of the program. */
 export async function cancelInvites(teamId: string, playerIds: string[], now = new Date(), database: Db = db): Promise<void> {
   const ids = playerIds.filter(isId);
   if (!ids.length) return;
+  const spots = [...(await kidSpots(teamId, ids, database)).keys()];
+  if (!spots.length) return;
   await database
     .update(playerInvites)
     .set({ cancelledAt: now })
-    .where(and(eq(playerInvites.teamId, teamId), inArray(playerInvites.playerId, ids), isNull(playerInvites.usedAt), isNull(playerInvites.cancelledAt)));
+    .where(and(inArray(playerInvites.playerId, spots), isNull(playerInvites.usedAt), isNull(playerInvites.cancelledAt)));
 }
 
-/** Each player's live link, for the Roster page. */
+/** Each player's live link, for the Roster page: also one made for the same kid on another team of the program. */
 export async function liveInvites(teamId: string, now = new Date(), database: Db = db): Promise<Map<string, Invite>> {
+  const toHere = await kidSpots(teamId, null, database);
+  if (!toHere.size) return new Map();
   const rows = await database
     .select()
     .from(playerInvites)
-    .where(and(eq(playerInvites.teamId, teamId), live(now)))
+    .where(and(inArray(playerInvites.playerId, [...toHere.keys()]), live(now)))
     .orderBy(desc(playerInvites.createdAt));
   const out = new Map<string, Invite>();
-  for (const r of rows) if (!out.has(r.playerId)) out.set(r.playerId, r);
+  for (const r of rows) {
+    const here = toHere.get(r.playerId)!;
+    if (!out.has(here)) out.set(here, r);
+  }
   return out;
 }
 

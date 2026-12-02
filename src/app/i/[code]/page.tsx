@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getSessionUser } from "@/server/teams";
 import { PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN } from "@/shared/accounts/rules";
 import { inviteByCode } from "@/shared/roster/invites";
+import { programOf, programSpots } from "@/shared/roster/program";
 import { claimWithInviteAction, createAccountFromInviteAction } from "./actions";
 
 export const metadata = { title: "Join your team" };
@@ -36,12 +37,16 @@ export default async function Invite({ params, searchParams }: PageProps<"/i/[co
   }
 
   const { team, player } = found;
+  // in a program, the link covers every team the kid is on
+  const program = await programOf(team.id);
+  const theirs = program && program.teams.length > 1 ? new Set((await programSpots(team.id)).filter((s) => s.personId === player.personId && s.active).map((s) => s.teamId)) : null;
+  const teamLabel = theirs && program ? `${program.name}: ${program.teams.filter((t) => theirs.has(t.id)).map((t) => t.name).join(", ")}` : team.name;
   const error = typeof e === "string" && e ? <p className="rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad">{e}</p> : null;
 
   if (user) {
     return (
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-4 py-12">
-        <p className="eyebrow">{team.name}</p>
+        <p className="eyebrow">{teamLabel}</p>
         <h1 className="text-4xl">{player.name}</h1>
         {user.kind === "player" ? (
           <form action={claimWithInviteAction.bind(null, code)} className="flex flex-col gap-3">
@@ -62,7 +67,7 @@ export default async function Invite({ params, searchParams }: PageProps<"/i/[co
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-5 px-4 py-8">
       <div>
-        <p className="eyebrow">{team.name}</p>
+        <p className="eyebrow">{teamLabel}</p>
         <h1 className="mt-1 text-4xl">{player.name}, make your account</h1>
         <p className="mt-2 text-sm text-muted">This link is just for you and works once. You&apos;ll sign in with your username and password after this.</p>
       </div>

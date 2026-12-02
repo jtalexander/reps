@@ -221,6 +221,70 @@ describe("coach tools", () => {
     expect((await r.rosterPlayer(youth.id, old!.id, {}, db))!.classYear).toBe(2030);
   });
 
+  it("program: a second team starts from the first; one kid, ticked onto both, one link, one account", async () => {
+    const { createTeam, addTeamToProgram } = await import("@/server/teams");
+    const r = await import("@/shared/roster/server");
+    const prog = await import("@/shared/roster/program");
+    const inv = await import("@/shared/roster/invites");
+    const { claimSpot, unlinkSpot } = await import("@/shared/accounts/server");
+    const { teamProducts } = await import("@/shared/db/access-schema");
+    const { teamCoaches } = await import("@/db/schema");
+
+    const varsity = await createTeam(db, ownerId, "Varsity", "high_school");
+    expect((await prog.programOf(varsity.id, db))!.teams.map((t) => t.name)).toEqual(["Varsity"]);
+    await db.update(teams).set({ formations: [{ id: "f1", name: "TRIPS RIGHT", players: [], updatedAt: "2026-12-01" }] }).where(eq(teams.id, varsity.id));
+    await db.insert(teamProducts).values({ teamId: varsity.id, product: "breakdown", status: "active" });
+    const jv = await addTeamToProgram(varsity.id, ownerId, "  JV   Blue ", db);
+    expect(jv.name).toBe("JV Blue");
+    expect(jv.programId).toBe(varsity.programId);
+    expect(jv.formations.map((f) => f.name)).toEqual(["TRIPS RIGHT"]);
+    expect((await db.select().from(teamProducts).where(eq(teamProducts.teamId, jv.id))).map((p) => p.product)).toEqual(["breakdown"]);
+    expect((await db.select().from(teamCoaches).where(eq(teamCoaches.teamId, jv.id)))[0]).toMatchObject({ userId: ownerId, role: "owner" });
+    expect((await prog.programOf(jv.id, db))!.teams.map((t) => t.name)).toEqual(["Varsity", "JV Blue"]);
+    const elsewhere = await createTeam(db, ownerId, "Other school", "high_school");
+
+    const [sam] = await db.insert(players).values({ teamId: varsity.id, name: "Sam K", jersey: "12", positions: ["Z"], classYear: 2028 }).returning();
+    expect(await prog.setOnTeam(elsewhere.id, sam!.personId, true, db)).toBe(false); // another school's team: no
+    expect(await prog.setOnTeam(jv.id, sam!.personId, true, db)).toBe(true);
+    const onJv = (await r.listRoster(jv.id, {}, db))[0]!;
+    expect(onJv).toMatchObject({ name: "Sam K", jersey: "12", positions: ["Z"], classYear: 2028, personId: sam!.personId });
+    expect(await r.listRoster(elsewhere.id, {}, db)).toEqual([]);
+
+    // name and class year are the kid's; number and positions are each team's
+    await r.updatePlayer(varsity.id, sam!.id, { name: "Samuel K", jersey: "12", positions: "Z", grade: "2029" }, new Date("2026-10-15T12:00:00Z"), db);
+    await r.updatePlayer(jv.id, onJv.id, { name: "Samuel K", jersey: "5", positions: "QB", grade: "2029" }, new Date("2026-10-15T12:00:00Z"), db);
+    expect(await r.rosterPlayer(varsity.id, sam!.id, {}, db)).toMatchObject({ name: "Samuel K", jersey: "12", positions: ["Z"], classYear: 2029 });
+    expect(await r.rosterPlayer(jv.id, onJv.id, {}, db)).toMatchObject({ name: "Samuel K", jersey: "5", positions: ["QB"], classYear: 2029 });
+
+    // one live link per kid across the program
+    const now = new Date("2026-12-02T12:00:00Z");
+    const a = (await inv.createInvite(varsity.id, sam!.id, ownerId, now, db))!;
+    expect((await inv.liveInvites(jv.id, now, db)).get(onJv.id)?.code).toBe(a.code);
+    expect(await inv.inviteEveryone(jv.id, ownerId, now, db)).toBe(0); // he has one already
+    const b = (await inv.createInvite(jv.id, onJv.id, ownerId, now, db))!;
+    expect(await inv.inviteByCode(a.code, now, db)).toEqual({ ok: false, reason: "cancelled" });
+    expect((await inv.liveInvites(varsity.id, now, db)).get(sam!.id)?.code).toBe(b.code);
+
+    // claiming one spot claims both; "not their account" takes both back
+    const [kid] = await db.insert(users).values({ name: "Samuel K", email: `prog${Date.now()}@x.test`, kind: "player" }).returning();
+    expect(await claimSpot(jv.id, onJv.id, kid!.id, db)).toBe(true);
+    expect((await r.rosterPlayer(varsity.id, sam!.id, {}, db))!.userId).toBe(kid!.id);
+    await unlinkSpot(varsity.id, sam!.id, db);
+    expect((await r.rosterPlayer(jv.id, onJv.id, {}, db))!.userId).toBeNull();
+    expect(await db.select().from(users).where(eq(users.id, kid!.id))).toEqual([]); // an account with no spot left is gone
+
+    // untick keeps history, tick again brings the same spot back; a team ticked later gets the account
+    const [kid2] = await db.insert(users).values({ name: "Samuel K", email: `prog2${Date.now()}@x.test`, kind: "player" }).returning();
+    expect(await claimSpot(varsity.id, sam!.id, kid2!.id, db)).toBe(true);
+    await prog.setOnTeam(jv.id, sam!.personId, false, db);
+    expect(await r.rosterPlayer(jv.id, onJv.id, { activeOnly: true }, db)).toBeNull();
+    await prog.setOnTeam(jv.id, sam!.personId, true, db);
+    expect(await r.rosterPlayer(jv.id, onJv.id, { activeOnly: true }, db)).toMatchObject({ jersey: "5", userId: kid2!.id });
+    const fresh = await addTeamToProgram(varsity.id, ownerId, "Freshman", db);
+    await prog.setOnTeam(fresh.id, sam!.personId, true, db);
+    expect((await r.listRoster(fresh.id, {}, db))[0]).toMatchObject({ name: "Samuel K", userId: kid2!.id });
+  });
+
   it("counts AI spending per team and warns near the budget", async () => {
     const { createTeam } = await import("@/server/teams");
     const usage = await import("@/teach/usage");

@@ -4,6 +4,8 @@ import { getAccess } from "@/shared/access/server";
 import { rosterAccounts } from "@/shared/accounts/server";
 import { gradeIn, gradeLabel, gradeOf, lastGrade, rosterProblems, type RosterProblem } from "@/shared/roster/rules";
 import { liveInvites, type Invite } from "@/shared/roster/invites";
+import { programOf, programSpots, type ProgramTeam } from "@/shared/roster/program";
+import { permittedTeams } from "@/shared/access/server";
 import { listRoster, type RosterPlayer } from "@/shared/roster/server";
 import { requestOrigin } from "@/lib/origin";
 import {
@@ -14,6 +16,7 @@ import {
   makeInviteAction,
   removePlayerAction,
   restorePlayerAction,
+  setOnTeamAction,
   startSeasonAction,
   updatePlayerAction,
 } from "../actions";
@@ -42,6 +45,15 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
   const today = new Date();
   const [everyone, accounts, letters, invites, origin] = await Promise.all([listRoster(teamId, { includeRemoved: true }), rosterAccounts(teamId), positionLetters(teamId), liveInvites(teamId), requestOrigin()]);
   const list = everyone.filter((p) => p.active);
+  // a program with several teams: one roster, a tick per team
+  const program = await programOf(teamId);
+  const others = program && program.teams.length > 1 ? program.teams.filter((t) => t.id !== teamId) : [];
+  const spots = others.length ? await programSpots(teamId) : [];
+  const onTeams = new Map<string, Set<string>>(); // personId -> teams they're on
+  for (const sp of spots) if (sp.active) onTeams.set(sp.personId, (onTeams.get(sp.personId) ?? new Set()).add(sp.teamId));
+  const mayTick = others.length ? await permittedTeams(access.user.id, others.map((t) => t.id), "roster.manage") : new Set<string>();
+  const here = new Set(list.map((p) => p.personId));
+  const notHere = [...new Map(spots.filter((sp) => sp.active && !here.has(sp.personId)).map((sp) => [sp.personId, sp])).values()];
   const removed = everyone.filter((p) => !p.active);
   const season = Number.isInteger(asked) && Math.abs(asked - today.getUTCFullYear()) <= 1 ? asked : nextSeason(today);
   const grade = (p: RosterPlayer) => gradeLabel(gradeOf(p.classYear, today));
@@ -90,6 +102,7 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
               <span className="min-w-24 text-muted">{p.positions.join(" ") || "no positions"}</span>
               <span className="w-20 text-muted">{grade(p)}</span>
               <span className="text-sm text-muted">{status(p)}</span>
+              {others.length > 0 && <span className="text-sm text-muted">{teamNames(others, onTeams.get(p.personId)) || "Only this team"}</span>}
             </li>
           ))}
         </ul>
@@ -131,6 +144,7 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
                   Delete for good
                 </ConfirmButton>
               </form>
+              {others.length > 0 && <TeamTicks teamId={teamId} personId={p.personId} others={others} on={onTeams.get(p.personId)} may={mayTick} />}
               {accounts.has(p.id) ? (
                 <AccountControls teamId={teamId} playerId={p.id} playerName={p.name} username={accounts.get(p.id)!.username ?? ""} />
               ) : (
@@ -139,6 +153,23 @@ export default async function Roster({ params, searchParams }: PageProps<"/t/[te
             </li>
           ))}
         </ul>
+      )}
+      {canEdit && notHere.length > 0 && (
+        <section className="card flex flex-col gap-2 p-4">
+          <h2 className="font-semibold">In the program, not on {team.name}</h2>
+          <p className="text-sm text-muted">Add a player and they keep their account and invite link; their number and positions start as on their other team.</p>
+          <ul className="divide-y divide-line">
+            {notHere.map((sp) => (
+              <li key={sp.personId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+                <span className="min-w-32 flex-1">{sp.name}</span>
+                <span className="text-sm text-muted">{teamNames(others, onTeams.get(sp.personId))}</span>
+                <form action={setOnTeamAction.bind(null, teamId, sp.personId, teamId, true)}>
+                  <button className="btn btn-ghost text-sm">Add to {team.name}</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {canEdit && list.length > 0 && <NextSeason teamId={teamId} season={season} players={list} last={lastGrade(team.level) ?? 12} />}
       {canEdit && removed.length > 0 && (
@@ -205,6 +236,37 @@ function NextSeason({ teamId, season, players, last }: { teamId: string; season:
         </ConfirmButton>
       </form>
     </details>
+  );
+}
+
+const teamNames = (teams: ProgramTeam[], on: Set<string> | undefined) =>
+  teams
+    .filter((t) => on?.has(t.id))
+    .map((t) => t.name)
+    .join(", ");
+
+/** The program's other teams: tick to put this player on one, untick to take them off (their history there stays). */
+function TeamTicks({ teamId, personId, others, on, may }: { teamId: string; personId: string; others: ProgramTeam[]; on: Set<string> | undefined; may: Set<string> }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm">
+      <span className="text-muted">Also on:</span>
+      {others.map((t) => {
+        const ticked = Boolean(on?.has(t.id));
+        return (
+          <form key={t.id} action={setOnTeamAction.bind(null, teamId, personId, t.id, !ticked)}>
+            <button
+              className={`btn text-sm ${ticked ? "btn-primary" : "btn-ghost"}`}
+              disabled={!may.has(t.id)}
+              aria-pressed={ticked}
+              title={may.has(t.id) ? (ticked ? `Take off ${t.name}` : `Put on ${t.name}`) : `Only ${t.name}'s head coach, admins and coordinators change its roster`}
+            >
+              {ticked ? "✓ " : ""}
+              {t.name}
+            </button>
+          </form>
+        );
+      })}
+    </div>
   );
 }
 

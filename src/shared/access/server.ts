@@ -4,7 +4,7 @@
  * Server only.
  */
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, headCoachChanges, teamCoaches, teamProducts, teamRolePermissions, users, type Db } from "@/shared/db";
 import { audit } from "./audit";
@@ -61,6 +61,21 @@ export async function requirePermission(teamId: string, permission: Permission, 
   // named actions go in the audit log as they start
   if (action) await audit(teamId, access.user, action, detail);
   return access;
+}
+
+/**
+ * Of these teams, the ones where this coach holds the permission (for pages that
+ * reach across a program, like the roster's ticks). Teams they don't coach are left out.
+ */
+export async function permittedTeams(userId: string, teamIds: string[], permission: Permission, database: Db = db): Promise<Set<string>> {
+  if (!teamIds.length) return new Set();
+  const rows = await database
+    .select({ teamId: teamCoaches.teamId, role: teamCoaches.role })
+    .from(teamCoaches)
+    .where(and(eq(teamCoaches.userId, userId), inArray(teamCoaches.teamId, teamIds)));
+  const out = new Set<string>();
+  for (const r of rows) if (can(asRole(r.role), permission, await roleOverrides(r.teamId, database))) out.add(r.teamId);
+  return out;
 }
 
 /** Install's changing actions: any coach whose role may change the playbook. */

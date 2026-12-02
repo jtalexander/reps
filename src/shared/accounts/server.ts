@@ -9,7 +9,7 @@
  */
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { authAccounts, players, sessions, teams, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -87,6 +87,7 @@ export async function claimSpot(teamId: string, playerId: string, userId: string
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId), eq(players.active, true), isNull(players.userId)))
     .returning({ id: players.id });
   if (rows.length !== 1) return false;
+  await claimProgramSpots(teamId, playerId, userId, database);
   // a new team starts from the class year the player's other teams have, unless the coach already set one
   const [prior] = await database
     .select({ classYear: players.classYear })
@@ -101,6 +102,26 @@ export async function claimSpot(teamId: string, playerId: string, userId: string
       .where(and(eq(players.teamId, teamId), eq(players.id, playerId), isNull(players.classYear)));
   }
   return true;
+}
+
+/** The kid's other spots in the same program (JV and Varsity) go with the one they claimed. */
+async function claimProgramSpots(teamId: string, playerId: string, userId: string, database: Db) {
+  const [spot] = await database
+    .select({ personId: players.personId, programId: teams.programId })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+  if (!spot) return;
+  const others = await database
+    .select({ id: players.id, teamId: players.teamId })
+    .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
+    .where(and(eq(players.personId, spot.personId), eq(teams.programId, spot.programId), ne(players.id, playerId), isNull(players.userId)));
+  for (const o of others) {
+    // one spot per team per account: skip a team where this account already holds another spot
+    const [held] = await database.select({ id: players.id }).from(players).where(and(eq(players.teamId, o.teamId), eq(players.userId, userId)));
+    if (!held) await database.update(players).set({ userId }).where(and(eq(players.teamId, o.teamId), eq(players.id, o.id), isNull(players.userId)));
+  }
 }
 
 export interface NewPlayerAccount {
@@ -170,14 +191,17 @@ export async function createPlayerAccount(input: NewPlayerAccount, database: Db 
 /** Take the account off a roster spot (the wrong kid claimed it, or a player left). Their answers stay with the spot. */
 export async function unlinkSpot(teamId: string, playerId: string, database: Db = db): Promise<string | null> {
   const [row] = await database
-    .select({ userId: players.userId })
+    .select({ userId: players.userId, personId: players.personId, programId: teams.programId })
     .from(players)
+    .innerJoin(teams, eq(teams.id, players.teamId))
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
   if (!row?.userId) return null;
+  // the same kid's spots on the program's other teams were claimed with it: they come off too
+  const programTeams = await database.select({ id: teams.id }).from(teams).where(eq(teams.programId, row.programId));
   await database
     .update(players)
     .set({ userId: null })
-    .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+    .where(and(eq(players.personId, row.personId), eq(players.userId, row.userId), inArray(players.teamId, programTeams.map((t) => t.id))));
   await deleteAccountIfUnused(row.userId, database);
   return row.userId;
 }
