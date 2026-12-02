@@ -131,6 +131,26 @@ def _fmt_row(label: str, c: dict) -> str:
     )
 
 
+def fetch_cost(seconds: float, cpu: float, mem_gib: float) -> float:
+    """A CPU-only container (the Hudl download): no GPU charge."""
+    return seconds * (cpu * CPU_RATE_PER_CORE + mem_gib * MEM_RATE_PER_GIB)
+
+
+def _intake_lines(meta: dict) -> list[str]:
+    if "download_s" in meta:
+        s = meta["download_s"] + meta["unpack_s"]
+        cost = fetch_cost(s, meta["fetch_cpu"], meta["fetch_mem_gib"])
+        return [
+            f"- Film in: Modal downloaded {meta['download_mb']:.0f} MB from the link in "
+            f"{meta['download_s']:.0f}s and unpacked it in {meta['unpack_s']:.0f}s on "
+            f"{meta['fetch_cpu']:g} CPU cores, about ${cost:.4f} (not in the table)",
+        ]
+    if "upload_s" in meta:
+        return [f"- Film in: uploaded {meta['upload_mb']:.0f} MB from this computer "
+                f"in {meta['upload_s']:.0f}s"]
+    return []
+
+
 def render_markdown(rows: list[dict], meta: dict) -> str:
     gpu = meta["gpu"]
     out = [
@@ -141,6 +161,9 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         f"up to {meta['max_containers']} containers, {meta['cpu']} CPU cores, "
         f"{meta['mem_gib']} GiB, batch {meta['batch']}",
         f"- Model: {meta['model']} + trackers ByteTrack (both Apache 2.0)",
+    ]
+    out += _intake_lines(meta)
+    out += [
         f"- Rates: {gpu} ${GPU_RATE[gpu]}/s"
         + (f", H100 ${GPU_RATE['H100']}/s" if gpu == "L4" else "")
         + f", CPU ${CPU_RATE_PER_CORE}/core/s, memory ${MEM_RATE_PER_GIB}/GiB/s",

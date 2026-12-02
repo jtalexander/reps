@@ -1,6 +1,11 @@
 """RepWon Breakdown cost spike: detect + track every clip of one game on Modal.
 
     modal run breakdown/spike/modal_app.py --clips-dir /path/to/game
+    modal run breakdown/spike/modal_app.py --hudl-url "https://..."
+
+--hudl-url takes the download link Hudl emails when an export is ready (or any
+direct link to an .mp4 or a .zip of .mp4s). A small CPU container on Modal
+downloads it straight onto the volume, so the film never touches this computer.
 
 Knobs are environment variables because Modal fixes GPU type and container
 limits when the app is defined, before CLI arguments are parsed:
@@ -15,6 +20,7 @@ limits when the app is defined, before CLI arguments are parsed:
 
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -61,6 +67,51 @@ image = (
     .run_function(_bake_weights)
     .add_local_file(HERE / "pipeline.py", "/root/pipeline.py")
 )
+
+# Downloading needs no GPU and nothing beyond the standard library.
+fetch_image = modal.Image.debian_slim(python_version="3.12").add_local_file(
+    HERE / "fetch.py", "/root/fetch.py"
+)
+FETCH_CPU = 2.0
+FETCH_MEMORY_GIB = 2.0
+
+
+@app.function(
+    image=fetch_image,
+    cpu=FETCH_CPU,
+    memory=int(FETCH_MEMORY_GIB * 1024),
+    volumes={DATA: vol},
+    timeout=60 * 60,
+)
+def fetch_film(url: str, run_id: str) -> dict:
+    """Download one game from a link onto the volume as clips/<run_id>/*.mp4.
+
+    Returns {"error": ...} instead of raising for a bad link, so the message
+    reaches the user's terminal as plain text.
+    """
+    import fetch
+
+    incoming = Path(DATA) / "incoming" / run_id
+    dest = Path(DATA) / "clips" / run_id
+    t0 = time.time()
+    try:
+        name, ctype, size = fetch.download(url, incoming / "download")
+        download_s = time.time() - t0
+        t1 = time.time()
+        clips = fetch.unpack(incoming / "download", name, ctype, dest)
+        unpack_s = time.time() - t1
+    except fetch.NotFilm as e:
+        return {"error": str(e)}
+    finally:
+        shutil.rmtree(incoming, ignore_errors=True)
+        vol.commit()
+    return {
+        "source_name": name,
+        "download_bytes": size,
+        "download_s": download_s,
+        "unpack_s": unpack_s,
+        "clips": [{"name": c, "bytes": (dest / c).stat().st_size} for c in clips],
+    }
 
 
 @app.cls(
@@ -131,7 +182,8 @@ def _download(remote: str, local: Path) -> None:
 
 @app.local_entrypoint()
 def main(
-    clips_dir: str,
+    clips_dir: str = "",
+    hudl_url: str = "",
     out_dir: str = str(HERE / "out"),
     configs: str = "native_full,720p_full,720p_10fps",
     h100_speedup: float = 4.0,
@@ -139,7 +191,11 @@ def main(
 ):
     sys.path.insert(0, str(HERE))
     import costs
+    import fetch
     import pipeline
+
+    if bool(clips_dir) == bool(hudl_url):
+        raise SystemExit("give one of --clips-dir (a folder of .mp4 files) or --hudl-url (a download link)")
 
     names = [c.strip() for c in configs.split(",") if c.strip()]
     for n in names:
@@ -148,33 +204,68 @@ def main(
     if GPU not in costs.GPU_RATE:
         raise SystemExit(f"no rate for SPIKE_GPU={GPU!r}; add it to costs.GPU_RATE")
 
-    src = Path(clips_dir).expanduser()
-    clips = sorted(p for p in src.iterdir() if p.suffix.lower() == ".mp4")
-    if limit:
-        clips = clips[:limit]
-    if not clips:
-        raise SystemExit(f"no .mp4 files in {src}")
-    if len({p.stem for p in clips}) != len(clips):
-        raise SystemExit("two clips share a name apart from the extension's case; rename one")
-
     run_id = time.strftime("%Y%m%d-%H%M%S")
     local_out = Path(out_dir) / run_id
+    intake: dict = {}
+
+    if hudl_url:
+        try:
+            host = fetch.check_url(hudl_url)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        print(f"[{run_id}] Modal is downloading the game from {host} onto the volume")
+        got = fetch_film.remote(hudl_url, run_id)
+        if "error" in got:
+            raise SystemExit(f"Hudl link: {got['error']}")
+        clip_names = [c["name"] for c in got["clips"]]
+        mb = got["download_bytes"] / 1e6
+        print(f"[{run_id}] got {got['source_name'] or 'the film'} ({mb:.0f} MB) in "
+              f"{got['download_s']:.0f}s: {len(clip_names)} clip(s)")
+        if len(clip_names) == 1:
+            print("  One file for the whole game: one container will do all of it. For clips "
+                  "in parallel, download from Hudl as individual clips (a .zip).")
+        if limit:
+            clip_names = clip_names[:limit]
+        source = f"Hudl link ({host}): {got['source_name'] or 'download'}"
+        intake = {
+            "download_s": got["download_s"],
+            "unpack_s": got["unpack_s"],
+            "download_mb": mb,
+            "fetch_cpu": FETCH_CPU,
+            "fetch_mem_gib": FETCH_MEMORY_GIB,
+        }
+    else:
+        src = Path(clips_dir).expanduser()
+        clips = sorted(
+            (p for p in src.iterdir() if p.suffix.lower() == ".mp4"),
+            key=lambda p: fetch.natural_key(p.name),
+        )
+        if limit:
+            clips = clips[:limit]
+        if not clips:
+            raise SystemExit(f"no .mp4 files in {src}")
+        if len({p.stem.lower() for p in clips}) != len(clips):
+            raise SystemExit("two clips share a name apart from the extension's case; rename one")
+
+        size_mb = sum(p.stat().st_size for p in clips) / 1e6
+        print(f"[{run_id}] uploading {len(clips)} clips ({size_mb:.0f} MB) to the Modal volume")
+        t0 = time.time()
+        with vol.batch_upload(force=True) as batch:
+            for p in clips:
+                batch.put_file(p, f"/clips/{run_id}/{p.name}")
+        intake = {"upload_s": time.time() - t0, "upload_mb": size_mb}
+        clip_names = [p.name for p in clips]
+        source = str(src)
+
+    if not clip_names:
+        raise SystemExit("no clips to process")
     local_out.mkdir(parents=True, exist_ok=True)
 
-    size_mb = sum(p.stat().st_size for p in clips) / 1e6
-    print(f"[{run_id}] uploading {len(clips)} clips ({size_mb:.0f} MB) to the Modal volume")
-    t0 = time.time()
-    with vol.batch_upload(force=True) as batch:
-        for p in clips:
-            batch.put_file(p, f"/clips/{run_id}/{p.name}")
-    upload_s = time.time() - t0
-
-    clip_names = [p.name for p in clips]
-    annotate = [i == 0 for i in range(len(clips))]  # one sample video per config
+    annotate = [i == 0 for i in range(len(clip_names))]  # one sample video per config
     rows, raw = [], {}
 
     for name in names:
-        print(f"[{run_id}] {name}: {len(clips)} clips on up to {MAX_CONTAINERS} x {GPU}")
+        print(f"[{run_id}] {name}: {len(clip_names)} clips on up to {MAX_CONTAINERS} x {GPU}")
         submit_ts = time.time()
         outputs = list(
             Tracker(config=name).process.map(
@@ -213,9 +304,9 @@ def main(
                 )
 
     meta = {
-        "run_id": run_id, "clips_dir": str(src), "clips": len(clips), "gpu": GPU,
+        "run_id": run_id, "clips_dir": source, "clips": len(clip_names), "gpu": GPU,
         "max_containers": MAX_CONTAINERS, "cpu": CPU, "mem_gib": MEMORY_GIB,
-        "batch": BATCH, "model": MODEL, "scaledown_s": SCALEDOWN_S, "upload_s": upload_s,
+        "batch": BATCH, "model": MODEL, "scaledown_s": SCALEDOWN_S, **intake,
     }
     (local_out / "report.json").write_text(
         json.dumps({"meta": meta, "rows": rows, "raw": raw}, indent=2)
