@@ -89,6 +89,11 @@ Output lands in `breakdown/spike/out/<run>/` (git-ignored):
 - `<config>/<clip>.json`: per-frame boxes `[x1, y1, x2, y2, confidence, track_id]`,
   in pixels of the processed size
 - `<config>/<first clip>.annotated.mp4`: one sample video per config
+- `<config>/<first clip>.players.jpg`: every player in that clip at the moment
+  they were tallest on screen, enlarged pixel for pixel and labelled with their
+  height in pixels. This answers "could anything read jersey numbers on this
+  film?" before anyone builds a number reader: if you cannot read them on the
+  sheet, a model will not either. Compare `native_full` with `720p_*`.
 
 Options: `--hudl-url "<link>"` or `--clips-dir <folder>` (one of them), `--configs native_full,720p_10fps`, `--limit N`, `--h100-speedup 4`,
 `--out-dir`. Environment variables (set before `modal run`): `SPIKE_GPU` (L4 or
@@ -139,6 +144,12 @@ called as a separate program. That is fine for a spike; a shipped product
 should pick its encoder deliberately.
 
 ## Things to know when reading the results
+
+- "Player height (px)" in the second table is the median height of a tracked
+  player on screen. A jersey number is about a fifth of a player's height, so a
+  70 px player carries a number about 14 px tall. As a rough guide, numbers
+  under about 15 to 20 px tall are hard to read reliably, by eye or by model;
+  below that, number reading needs the native resolution or a tighter camera.
 
 - RF-DETR resizes every frame to its own input size (576x576 for Medium), so
   resolution changes decode and resize time, not inference time. Expect

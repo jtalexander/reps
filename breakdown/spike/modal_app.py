@@ -161,6 +161,7 @@ class Tracker:
             out_dir / f"{stem}.json",
             out_dir / f"{stem}.annotated.mp4" if annotate else None,
             batch_size=BATCH,
+            sheet_path=out_dir / f"{stem}.players.jpg" if annotate else None,
         )
         vol.commit()
         result.update(
@@ -301,6 +302,11 @@ def main(
                 _download(
                     f"out/{run_id}/{name}/{stem}.annotated.mp4",
                     local_out / name / f"{stem}.annotated.mp4",
+                )
+            if o.get("sheet_players"):
+                _download(
+                    f"out/{run_id}/{name}/{stem}.players.jpg",
+                    local_out / name / f"{stem}.players.jpg",
                 )
 
     meta = {

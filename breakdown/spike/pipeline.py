@@ -27,6 +27,13 @@ DEFAULT_THRESHOLD = 0.3
 # so this changes the outputs much more than the cost.
 TRACK_ACTIVATION_THRESHOLD = 0.35
 TRACK_HIGH_CONF_THRESHOLD = 0.4
+# The players sheet: one close-up per track, from the frame where that player's
+# box was tallest. It shows whether jersey numbers could be read at this
+# resolution at all, before anyone builds a number reader.
+SHEET_MIN_CONF = 0.5
+SHEET_MAX_PLAYERS = 48
+SHEET_CELL_H = 160
+SHEET_COLS = 8
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,48 @@ def output_size(src_w: int, src_h: int, max_height: int | None) -> tuple[int, in
     return int(round(src_w * scale / 2)) * 2, max_height
 
 
+def percentiles(values: list[float]) -> dict:
+    if not values:
+        return {"p10": 0.0, "median": 0.0, "p90": 0.0}
+    v = sorted(values)
+
+    def at(q: float) -> float:
+        return round(v[min(len(v) - 1, int(q * len(v)))], 1)
+
+    return {"p10": at(0.1), "median": at(0.5), "p90": at(0.9)}
+
+
+def players_sheet(crops: dict[int, tuple], path: Path) -> int:
+    """Write a grid of player close-ups. crops: track id -> (height px, BGR crop).
+
+    Crops are enlarged with nearest-neighbour, so every source pixel shows as a
+    block: what you see is what a number reader would get. Each cell is labelled
+    with the track id and the player's height in pixels. Returns players drawn."""
+    import cv2
+    import numpy as np
+
+    best = sorted(crops.items(), key=lambda kv: -kv[1][0])[:SHEET_MAX_PLAYERS]
+    if not best:
+        return 0
+    cell_w = SHEET_CELL_H * 3 // 4
+    rows = (len(best) + SHEET_COLS - 1) // SHEET_COLS
+    label_h = 18
+    sheet = np.full((rows * (SHEET_CELL_H + label_h), SHEET_COLS * cell_w, 3), 255, np.uint8)
+    for i, (tid, (h_px, crop)) in enumerate(best):
+        ch, cw = crop.shape[:2]
+        scale = min(SHEET_CELL_H / ch, cell_w / cw)
+        img = cv2.resize(crop, (max(1, int(cw * scale)), max(1, int(ch * scale))),
+                         interpolation=cv2.INTER_NEAREST)
+        r, c = divmod(i, SHEET_COLS)
+        y0, x0 = r * (SHEET_CELL_H + label_h), c * cell_w
+        ih, iw = img.shape[:2]
+        sheet[y0:y0 + ih, x0 + (cell_w - iw) // 2:x0 + (cell_w - iw) // 2 + iw] = img
+        cv2.putText(sheet, f"#{tid} {h_px:.0f}px", (x0 + 3, y0 + SHEET_CELL_H + 13),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return len(best)
+
+
 class _VideoWriter:
     """Raw BGR frames -> H.264 MP4 through the ffmpeg binary."""
 
@@ -111,10 +160,14 @@ def process_clip(
     annotated_path: str | Path | None = None,
     batch_size: int = DEFAULT_BATCH,
     threshold: float = DEFAULT_THRESHOLD,
+    sheet_path: str | Path | None = None,
 ) -> dict:
     """Detect + track every sampled frame. Writes the per-frame JSON and returns
     timing metrics. Stage timings are additive: decode, infer, track, write, and
-    annotate (annotate is spike overhead and is excluded from `process_s`)."""
+    annotate (annotate is spike overhead and is excluded from `process_s`).
+
+    With annotated_path, also writes the annotated video; with sheet_path, a
+    players sheet (see players_sheet). Both count as annotate time."""
     import cv2
     import supervision as sv
     from trackers import ByteTrackTracker
@@ -150,6 +203,9 @@ def process_clip(
     track_ids: set[int] = set()
     n_boxes = 0
     n_dets = 0  # person detections before tracking, to compare with n_boxes
+    heights: list[float] = []  # every tracked box's height in processed pixels
+    crops: dict[int, tuple] = {}  # track id -> (tallest height, crop), for the sheet
+    keep_frames = bool(annotated_path or sheet_path)
     batch_rgb: list = []
     batch_bgr: list = []
     batch_idx: list[int] = []
@@ -178,11 +234,24 @@ def process_clip(
                 )
             ] if len(tracked) else []
             n_boxes += len(boxes)
+            heights.extend(b[3] - b[1] for b in boxes)
             track_ids.update(b[5] for b in boxes)
             frames_out.append(
                 {"frame": batch_idx[i], "t": round(batch_idx[i] / src_fps, 3), "boxes": boxes}
             )
             t["track"] += time.perf_counter() - t0
+
+            if sheet_path and boxes:
+                t0 = time.perf_counter()
+                fh, fw = batch_bgr[i].shape[:2]
+                for x1, y1, x2, y2, conf, tid in boxes:
+                    h_px = y2 - y1
+                    if conf >= SHEET_MIN_CONF and h_px > crops.get(tid, (0,))[0]:
+                        xa, ya = max(0, int(x1)), max(0, int(y1))
+                        xb, yb = min(fw, int(x2) + 1), min(fh, int(y2) + 1)
+                        if xb > xa and yb > ya:
+                            crops[tid] = (h_px, batch_bgr[i][ya:yb, xa:xb].copy())
+                t["annotate"] += time.perf_counter() - t0
 
             if writer:
                 t0 = time.perf_counter()
@@ -207,7 +276,7 @@ def process_clip(
                 if resize:
                     frame = cv2.resize(frame, (out_w, out_h), interpolation=cv2.INTER_AREA)
                 batch_rgb.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                if writer:
+                if keep_frames:
                     batch_bgr.append(frame)
                 batch_idx.append(idx)
         t["decode"] += time.perf_counter() - t0
@@ -222,6 +291,11 @@ def process_clip(
     if writer:
         t0 = time.perf_counter()
         writer.close()
+        t["annotate"] += time.perf_counter() - t0
+    sheet_players = 0
+    if sheet_path:
+        t0 = time.perf_counter()
+        sheet_players = players_sheet(crops, Path(sheet_path))
         t["annotate"] += time.perf_counter() - t0
 
     t0 = time.perf_counter()
@@ -257,9 +331,12 @@ def process_clip(
         "detections": n_dets,
         "boxes": n_boxes,
         "tracks": len(track_ids),
+        # How tall players are on screen decides whether jersey numbers can be read.
+        "player_height_px": percentiles(heights),
         "timings": {k: round(v, 4) for k, v in t.items()},
         "process_s": round(sum(v for k, v in t.items() if k != "annotate"), 4),
         "annotated": bool(annotated_path),
+        "sheet_players": sheet_players,
     }
 
 
@@ -274,6 +351,7 @@ if __name__ == "__main__":
     m = load_model()
     print(json.dumps(
         process_clip(m, clip, cfg, out / f"{clip.stem}.{cfg.name}.json",
-                     out / f"{clip.stem}.{cfg.name}.annotated.mp4"),
+                     out / f"{clip.stem}.{cfg.name}.annotated.mp4",
+                     sheet_path=out / f"{clip.stem}.{cfg.name}.players.jpg"),
         indent=2,
     ))

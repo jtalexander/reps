@@ -103,6 +103,10 @@ def summarize(
         "frames_processed": frames,
         "detections_per_frame": detections / frames if frames else 0.0,
         "tracked_per_frame": boxes / frames if frames else 0.0,
+        # Median over clips of each clip's median player height, in processed pixels.
+        "player_height_px": median(
+            r["player_height_px"]["median"] for r in results if "player_height_px" in r
+        ) if any("player_height_px" in r for r in results) else 0.0,
         "video_seconds": video_s,
         "container_init_s": init_s / len(containers),
         "stage_seconds": stage_totals,
@@ -179,8 +183,8 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
             out.append(_fmt_row(f"{r['config']} (H100, projected)", r["H100_projected"]))
     out += ["", "| Config | Clips | Failed | Containers | Resolution | Sampled fps | Frames | "
             "Container init (s) | Decode s | Infer s | Track s | JSON s | Inference share | "
-            "People detected per frame | People tracked per frame |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+            "People detected per frame | People tracked per frame | Player height (px) |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         s = r["stage_seconds"]
         out.append(
@@ -188,7 +192,8 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
             f"{r['resolution']} | {r['fps_sampled']:.1f} | {r['frames_processed']} | "
             f"{r['container_init_s']:.1f} | {s['decode']:.1f} | {s['infer']:.1f} | "
             f"{s['track']:.1f} | {s['write']:.1f} | {r['infer_share']:.0%} | "
-            f"{r['detections_per_frame']:.1f} | {r['tracked_per_frame']:.1f} |"
+            f"{r['detections_per_frame']:.1f} | {r['tracked_per_frame']:.1f} | "
+            f"{r.get('player_height_px', 0):.0f} |"
         )
     out += [
         "",
@@ -205,7 +210,11 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         "- People detected per frame counts `person` boxes from the detector; people tracked "
         "per frame counts the boxes that made it into a track (what the JSON holds). An "
         "all-22 shot should detect about 22 plus officials.",
-        "- Time writing the annotated sample video is excluded everywhere.",
+        "- Player height is the median height of a tracked player's box in the processed "
+        "frame. A jersey number is roughly a fifth of that. `<config>/<clip>.players.jpg` "
+        "shows each player at their tallest, pixel for pixel: if you cannot read the "
+        "numbers there, no number reader will.",
+        "- Time writing the annotated sample video and the players sheet is excluded everywhere.",
     ]
     if gpu == "L4":
         sp = rows[0]["H100_projected"]["assumed_infer_speedup"]
