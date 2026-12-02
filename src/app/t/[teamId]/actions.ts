@@ -11,7 +11,7 @@ import { db } from "@/db";
 import { plays, studySets, teams } from "@/db/schema";
 import { topics } from "@/db/teach-schema";
 import { newCoachInvite, removeCoach, stopCoachInvite, asInviteRole, setCoachTitle } from "@/server/coaches";
-import { addPlayers, deleteAllPlayers, deletePlayer, removePlayer, updatePlayer } from "@/shared/roster/server";
+import { addPlayers, addPlayersFromCsv, deleteAllPlayers, deletePlayer, removePlayer, restorePlayers, startSeason, updatePlayer } from "@/shared/roster/server";
 import { coachResetPassword, unlinkSpot } from "@/shared/accounts/server";
 import { ConceptSchema } from "@/domain/concepts";
 import { LEVELS, readiness, type Level } from "@/domain/readiness";
@@ -265,7 +265,29 @@ export async function addPlayersAction(teamId: string, fd: FormData): Promise<vo
 
 export async function updatePlayerAction(teamId: string, playerId: string, fd: FormData): Promise<void> {
   await requirePermission(teamId, "roster.manage", "roster.player_updated");
-  await updatePlayer(teamId, playerId, { name: String(fd.get("name") ?? ""), jersey: String(fd.get("jersey") ?? ""), positions: String(fd.get("positions") ?? "") });
+  await updatePlayer(teamId, playerId, { name: String(fd.get("name") ?? ""), jersey: String(fd.get("jersey") ?? ""), positions: String(fd.get("positions") ?? ""), grade: String(fd.get("grade") ?? "") });
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+/** A roster spreadsheet saved as CSV, read again here (the browser's preview is only a preview). */
+export async function uploadRosterAction(teamId: string, csv: string): Promise<{ added: number; alreadyOn: number; error: string | null }> {
+  await requirePermission(teamId, "roster.manage", "roster.file_uploaded");
+  if (csv.length > 500_000) return { added: 0, alreadyOn: 0, error: "That file is too big for a roster." };
+  const result = await addPlayersFromCsv(teamId, csv);
+  revalidatePath(`/t/${teamId}/roster`);
+  return result;
+}
+
+/** New season: the ticked players stay, everyone else comes off the roster (history kept). */
+export async function startSeasonAction(teamId: string, fd: FormData): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.season_started");
+  await startSeason(teamId, fd.getAll("returning").map(String));
+  revalidatePath(`/t/${teamId}/roster`);
+}
+
+export async function restorePlayerAction(teamId: string, playerId: string): Promise<void> {
+  await requirePermission(teamId, "roster.manage", "roster.player_restored");
+  await restorePlayers(teamId, [playerId]);
   revalidatePath(`/t/${teamId}/roster`);
 }
 

@@ -20,12 +20,15 @@ export interface RosterRow {
   jersey: string | null;
   positions: string[];
   active?: boolean;
+  classYear?: number | null;
 }
 
 export interface NewPlayer {
   name: string;
   jersey: string | null;
   positions: string[];
+  /** graduation year; the grade is worked out from it (gradeOf) */
+  classYear?: number | null;
 }
 
 export const cleanName = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
@@ -120,4 +123,176 @@ export function positionsByJersey(roster: Array<{ jersey: string | null; positio
     out.set(n, have);
   }
   return out;
+}
+
+// ---------- grade and class year ----------
+// The roster stores the graduation year, never the grade, so nothing has to be
+// changed each year: the grade moves up by itself when the school year turns
+// over on July 1.
+
+/** The calendar year the current school year ends in: 2027 from July 2026 to June 2027. */
+export function schoolYearEnd(today: Date): number {
+  return today.getUTCMonth() >= 6 ? today.getUTCFullYear() + 1 : today.getUTCFullYear();
+}
+
+/** The grade in the school year ending in `yearEnd` (13 and up: graduated; 0: kindergarten). */
+export const gradeIn = (classYear: number, yearEnd: number) => 12 - (classYear - yearEnd);
+export const gradeOf = (classYear: number | null | undefined, today: Date): number | null => (classYear ? gradeIn(classYear, schoolYearEnd(today)) : null);
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+
+/** "7th", "K", "Graduated", or "" when the class year isn't set. */
+export function gradeLabel(grade: number | null): string {
+  if (grade === null) return "";
+  if (grade > 12) return "Graduated";
+  if (grade === 0) return "K";
+  if (grade < 0) return "Pre-K";
+  return ordinal(grade);
+}
+
+const HS_YEAR: Record<string, number> = { FR: 9, FRESHMAN: 9, SO: 10, SOPH: 10, SOPHOMORE: 10, JR: 11, JUNIOR: 11, SR: 12, SENIOR: 12 };
+
+/**
+ * The class year from what a coach types or a spreadsheet holds: a grade ("7",
+ * "7th", "Grade 8", "K", "Jr"), a class year ("2031", "Class of 2031", "'31"),
+ * or nothing. A grade is read as of the current school year.
+ */
+export function classYearFrom(raw: string | number | null | undefined, today: Date): number | null {
+  const t = String(raw ?? "").trim().toUpperCase().replace(/\.$/, "");
+  if (!t) return null;
+  const yearEnd = schoolYearEnd(today);
+  const year = t.match(/^(?:CLASS OF\s*)?(20\d\d)$/) ?? t.match(/^(?:CLASS OF\s*)?'(\d\d)$/);
+  if (year) return year[1]!.length === 2 ? 2000 + Number(year[1]) : Number(year[1]);
+  if (t === "K" || t === "KG" || t === "KINDERGARTEN") return yearEnd + 12;
+  if (HS_YEAR[t] !== undefined) return yearEnd + (12 - HS_YEAR[t]);
+  const g = t.match(/^(?:GRADE\s*|GR\.?\s*)?(\d{1,2})(?:ST|ND|RD|TH)?(?:\s*GRADE)?$/);
+  if (g) {
+    const grade = Number(g[1]);
+    if (grade >= 1 && grade <= 12) return yearEnd + (12 - grade);
+  }
+  return null;
+}
+
+// ---------- spreadsheet upload ----------
+
+export interface RosterFile {
+  players: NewPlayer[];
+  /** columns in the file that were not read (email, phone, birthday...): never stored */
+  ignored: string[];
+  /** rows whose full last name was cut to an initial */
+  trimmed: number;
+  /** rows with no name, skipped */
+  skipped: number;
+  error: string | null;
+}
+
+/** Split CSV text into rows of cells: quotes, commas inside quotes, CRLF, and semicolon or tab files. */
+export function csvRows(text: string): string[][] {
+  const body = text.replace(/^\uFEFF/, "");
+  const first = body.split(/\r?\n/, 1)[0] ?? "";
+  const count = (c: string) => first.split(c).length - 1;
+  const sep = count("\t") > count(",") && count("\t") >= count(";") ? "\t" : count(";") > count(",") ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!;
+    if (quoted) {
+      if (c === '"' && body[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && cell === "") quoted = true;
+    else if (c === sep) {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && body[i + 1] === "\n") i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+type Column = "first" | "last" | "name" | "jersey" | "positions" | "grade";
+const HEADINGS: Record<Column, string[]> = {
+  first: ["first", "firstname", "fname", "givenname"],
+  last: ["last", "lastname", "lname", "surname", "familyname"],
+  name: ["name", "player", "playername", "fullname", "athlete", "athletename", "student", "studentname"],
+  jersey: ["#", "no", "num", "number", "jersey", "jerseyno", "jerseynumber", "jerseynum"],
+  positions: ["pos", "position", "positions"],
+  grade: ["grade", "gr", "gradelevel", "class", "classof", "classyear", "gradyear", "graduationyear", "yog", "year", "yr"],
+};
+
+function columnOf(heading: string): Column | null {
+  const h = heading.trim().toLowerCase();
+  const key = h === "#" ? "#" : h.replace(/[^a-z0-9]/g, "");
+  for (const [col, names] of Object.entries(HEADINGS) as Array<[Column, string[]]>) if (names.includes(key)) return col;
+  return null;
+}
+
+/** "Samuel Kowalski" / "Kowalski, Samuel" / ("Samuel", "Kowalski") -> "Samuel K"; whether a last name was cut. */
+function shortName(name: string, first = "", last = ""): { name: string; cut: boolean } {
+  let f = first.trim();
+  let l = last.trim();
+  if (!f && !l) {
+    const n = name.replace(/\s+/g, " ").trim();
+    if (n.includes(",")) {
+      [l, f] = n.split(",", 2).map((x) => x.trim()) as [string, string];
+    } else {
+      const parts = n.split(" ");
+      f = parts[0] ?? "";
+      l = parts.length > 1 ? parts[parts.length - 1]! : "";
+    }
+  }
+  f = f.split(/\s+/)[0] ?? "";
+  const initial = l.replace(/[^\p{L}]/gu, "").slice(0, 1).toUpperCase();
+  return { name: cleanName(initial ? `${f} ${initial}` : f), cut: l.replace(/\.$/, "").length > 1 };
+}
+
+/**
+ * Read a roster spreadsheet saved as CSV. Headings decide the columns (Name, or
+ * First and Last; Number; Position; Grade or Class). Only the first name and the
+ * last initial are kept, and every other column is ignored and never stored.
+ */
+export function parseRosterCsv(text: string, today: Date): RosterFile {
+  const rows = csvRows(text);
+  const empty: RosterFile = { players: [], ignored: [], trimmed: 0, skipped: 0, error: null };
+  if (!rows.length) return { ...empty, error: "The file is empty." };
+  const header = rows[0]!;
+  const cols = header.map(columnOf);
+  const at = (c: Column) => cols.indexOf(c);
+  if (at("name") < 0 && at("first") < 0) {
+    return { ...empty, error: "No name column found. The first row should have headings such as Name (or First and Last), Number, Position and Grade." };
+  }
+  const ignored = header.filter((h, i) => !cols[i] && h.trim()).map((h) => h.trim());
+  const cell = (r: string[], c: Column) => (at(c) >= 0 ? (r[at(c)] ?? "").trim() : "");
+  let trimmed = 0;
+  let skipped = 0;
+  const players: NewPlayer[] = [];
+  for (const r of rows.slice(1, LINES_MAX + 1)) {
+    const short = shortName(cell(r, "name"), cell(r, "first"), cell(r, "last"));
+    if (!short.name) {
+      skipped++;
+      continue;
+    }
+    if (short.cut) trimmed++;
+    players.push({ name: short.name, jersey: cleanJersey(cell(r, "jersey")), positions: cleanPositions(cell(r, "positions")), classYear: classYearFrom(cell(r, "grade"), today) });
+  }
+  return { players, ignored, trimmed, skipped: skipped + Math.max(0, rows.length - 1 - LINES_MAX), error: null };
+}
+
+/** The same player already on the roster: same name and the same number (or no number on either). */
+export function alreadyOnRoster(p: NewPlayer, roster: Array<{ name: string; jersey: string | null }>): boolean {
+  const key = (name: string, jersey: string | null) => `${name.toLowerCase().replace(/\s+/g, " ").trim()}|${cleanJersey(jersey) ?? ""}`;
+  return roster.some((r) => key(r.name, r.jersey) === key(p.name, p.jersey));
 }

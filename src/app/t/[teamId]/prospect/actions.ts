@@ -43,7 +43,7 @@ async function act(teamId: string, permission: Permission, action: string, detai
 // ---------- profile ----------
 export async function saveProfileAction(teamId: string, playerId: string, fd: FormData) {
   await act(teamId, "prospect.edit", "prospect.profile_saved", { playerId }, `/${playerId}#basics`, () =>
-    saveProfile(teamId, playerId, { displayName: text(fd, "displayName"), gradYear: num(fd.get("gradYear")), heightIn: heightIn(fd), weightLb: num(fd.get("weightLb")), bio: text(fd, "bio") }),
+    saveProfile(teamId, playerId, { displayName: text(fd, "displayName"), heightIn: heightIn(fd), weightLb: num(fd.get("weightLb")), bio: text(fd, "bio") }),
   );
 }
 

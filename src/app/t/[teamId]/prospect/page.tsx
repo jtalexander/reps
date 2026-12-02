@@ -57,7 +57,7 @@ export default async function ProspectHome({ params }: PageProps<"/t/[teamId]/pr
                   <span className="min-w-0">
                     <span className="font-semibold">{profile?.displayName || player.name}</span>
                     {player.jersey && <span className="text-muted"> #{player.jersey}</span>}
-                    <span className="block text-sm text-muted">{[player.positions.join(" / "), profile?.gradYear ? `Class of ${profile.gradYear}` : "", formatHeight(profile?.heightIn), profile?.weightLb ? `${profile.weightLb} lb` : ""].filter(Boolean).join(" · ") || "No details yet"}</span>
+                    <span className="block text-sm text-muted">{[player.positions.join(" / "), player.classYear ? `Class of ${player.classYear}` : "", formatHeight(profile?.heightIn), profile?.weightLb ? `${profile.weightLb} lb` : ""].filter(Boolean).join(" · ") || "No details yet"}</span>
                   </span>
                   <span className="flex flex-wrap gap-2 text-xs">
                     <span className={`rounded px-2 py-1 ${consentValid(consent) ? "bg-ok-bg text-ok" : "bg-card-2 text-muted"}`}>{consentValid(consent) ? "Consent on file" : "No consent"}</span>

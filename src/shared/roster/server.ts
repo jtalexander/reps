@@ -10,10 +10,10 @@
  * "roster.manage", ...)`), as for every other service.
  */
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db, players, type Db } from "@/shared/db";
 import { deleteAccountIfUnused } from "@/shared/accounts/server";
-import { cleanJersey, cleanName, cleanPositions, parseRosterLines } from "./rules";
+import { alreadyOnRoster, classYearFrom, cleanJersey, cleanName, cleanPositions, parseRosterCsv, parseRosterLines, type NewPlayer } from "./rules";
 
 export type RosterPlayer = typeof players.$inferSelect;
 
@@ -33,19 +33,61 @@ export async function rosterPlayer(teamId: string, playerId: string, opts: { act
   return row ?? null;
 }
 
-/** Add players from lines like "Sam K 7, QB" (see parseRosterLines). Returns how many were added. */
-export async function addPlayers(teamId: string, text: string, database: Db = db): Promise<number> {
-  const rows = parseRosterLines(text).map((p) => ({ teamId, ...p }));
+async function insertPlayers(teamId: string, list: NewPlayer[], database: Db): Promise<number> {
+  const rows = list.map((p) => ({ teamId, name: p.name, jersey: p.jersey, positions: p.positions, classYear: p.classYear ?? null }));
   if (rows.length) await database.insert(players).values(rows);
   return rows.length;
 }
 
-export async function updatePlayer(teamId: string, playerId: string, input: { name: string; jersey: string; positions: string }, database: Db = db): Promise<void> {
+/** Add players from lines like "Sam K 7, QB" (see parseRosterLines). Returns how many were added. */
+export async function addPlayers(teamId: string, text: string, database: Db = db): Promise<number> {
+  return insertPlayers(teamId, parseRosterLines(text), database);
+}
+
+/**
+ * Add players from a roster spreadsheet saved as CSV (see parseRosterCsv): first
+ * name and last initial only, other columns never stored. Players already on the
+ * roster (same name and number) are skipped, so a file can be uploaded again.
+ */
+export async function addPlayersFromCsv(teamId: string, csv: string, today = new Date(), database: Db = db): Promise<{ added: number; alreadyOn: number; error: string | null }> {
+  const file = parseRosterCsv(csv, today);
+  if (file.error) return { added: 0, alreadyOn: 0, error: file.error };
+  const current = await listRoster(teamId, {}, database);
+  const fresh = file.players.filter((p) => !alreadyOnRoster(p, current));
+  return { added: await insertPlayers(teamId, fresh, database), alreadyOn: file.players.length - fresh.length, error: null };
+}
+
+/** `grade` takes a grade ("7", "Jr") or a class year ("2031"); blank clears it. */
+export async function updatePlayer(teamId: string, playerId: string, input: { name: string; jersey: string; positions: string; grade?: string }, today = new Date(), database: Db = db): Promise<void> {
   if (!isId(playerId)) return;
   await database
     .update(players)
-    .set({ name: cleanName(input.name) || "Player", jersey: cleanJersey(input.jersey), positions: cleanPositions(input.positions) })
+    .set({
+      name: cleanName(input.name) || "Player",
+      jersey: cleanJersey(input.jersey),
+      positions: cleanPositions(input.positions),
+      ...(input.grade === undefined ? {} : { classYear: classYearFrom(input.grade, today) }),
+    })
     .where(and(eq(players.teamId, teamId), eq(players.id, playerId)));
+}
+
+/**
+ * Start a new season: every active player not in `returning` comes off the
+ * roster (history kept, like Remove). Returns how many came off.
+ */
+export async function startSeason(teamId: string, returning: string[], database: Db = db): Promise<number> {
+  const keep = returning.filter(isId);
+  const where = keep.length
+    ? and(eq(players.teamId, teamId), eq(players.active, true), notInArray(players.id, keep))
+    : and(eq(players.teamId, teamId), eq(players.active, true));
+  const off = await database.update(players).set({ active: false }).where(where).returning({ id: players.id });
+  return off.length;
+}
+
+/** Put removed players back on the roster. */
+export async function restorePlayers(teamId: string, playerIds: string[], database: Db = db): Promise<void> {
+  const ids = playerIds.filter(isId);
+  if (ids.length) await database.update(players).set({ active: true }).where(and(eq(players.teamId, teamId), inArray(players.id, ids)));
 }
 
 /** Off the roster, history kept. */

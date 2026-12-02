@@ -2,20 +2,36 @@ import Link from "next/link";
 import { positionLetters } from "@/server/formations";
 import { getAccess } from "@/shared/access/server";
 import { rosterAccounts } from "@/shared/accounts/server";
-import { rosterProblems, type RosterProblem } from "@/shared/roster/rules";
-import { listRoster } from "@/shared/roster/server";
-import { addPlayersAction, deletePlayerAction, removePlayerAction, updatePlayerAction } from "../actions";
+import { gradeIn, gradeLabel, gradeOf, rosterProblems, type RosterProblem } from "@/shared/roster/rules";
+import { listRoster, type RosterPlayer } from "@/shared/roster/server";
+import { addPlayersAction, deletePlayerAction, removePlayerAction, restorePlayerAction, startSeasonAction, updatePlayerAction } from "../actions";
 import { AccountControls } from "./account-controls";
 import { ConfirmButton } from "./confirm-button";
+import { RosterUpload } from "./upload";
 
 export const metadata = { title: "Roster" };
 
-export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">) {
+/** What the Grade box shows: the grade while in school (1 to 12), otherwise the class year. */
+function gradeInput(classYear: number | null, today: Date): string {
+  const g = gradeOf(classYear, today);
+  return g === null ? "" : g >= 1 && g <= 12 ? String(g) : String(classYear);
+}
+
+/** The fall season a coach would start next: this year's until the end of July, then next year's. */
+const nextSeason = (today: Date) => today.getUTCFullYear() + (today.getUTCMonth() >= 7 ? 1 : 0);
+
+export default async function Roster({ params, searchParams }: PageProps<"/t/[teamId]/roster">) {
   const { teamId } = await params;
+  const asked = Number((await searchParams).season);
   const access = await getAccess(teamId);
   const { team } = access;
   const canEdit = access.can("roster.manage");
-  const [list, accounts, letters] = await Promise.all([listRoster(teamId), rosterAccounts(teamId), positionLetters(teamId)]);
+  const today = new Date();
+  const [everyone, accounts, letters] = await Promise.all([listRoster(teamId, { includeRemoved: true }), rosterAccounts(teamId), positionLetters(teamId)]);
+  const list = everyone.filter((p) => p.active);
+  const removed = everyone.filter((p) => !p.active);
+  const season = Number.isInteger(asked) && Math.abs(asked - today.getUTCFullYear()) <= 1 ? asked : nextSeason(today);
+  const grade = (p: RosterPlayer) => gradeLabel(gradeOf(p.classYear, today));
   const claimed = list.filter((p) => accounts.has(p.id)).length;
   const problems = rosterProblems(list, letters);
   const unknownFor = new Map(problems.flatMap((x) => (x.kind === "unknown_position" ? [[x.player.id, x.positions] as const] : [])));
@@ -27,7 +43,7 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
           Players join at <strong>/join</strong> with code <span className="font-mono font-bold tracking-widest">{team.joinCode}</span>, pick their name, and make their own account (a username, a password and a parent or guardian&apos;s email). Once a name has an account, nobody else can use it. First name and last initial is enough. <b>Remove</b> takes a player off the roster but keeps their answers; <b>Delete for good</b> erases them, everything they did and their account.
         </p>
         <p className="mt-1 text-sm text-muted">
-          {claimed} of {list.length} {list.length === 1 ? "player has" : "players have"} made an account.
+          {claimed} of {list.length} {list.length === 1 ? "player has" : "players have"} made an account. Grades move up by themselves on July 1.
         </p>
         {!canEdit && <p className="mt-1 text-sm text-muted">The head coach, admins and coordinators change the roster.</p>}
       </div>
@@ -42,6 +58,7 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
           <button className="btn btn-primary self-start">Add</button>
         </form>
       )}
+      {canEdit && <RosterUpload teamId={teamId} roster={list.map((p) => ({ name: p.name, jersey: p.jersey }))} />}
       {list.length > 0 && !canEdit && (
         <ul className="card divide-y divide-line">
           {list.map((p) => (
@@ -49,6 +66,7 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
               <span className="min-w-32 flex-1">{p.name}</span>
               <span className="w-12 tabular-nums text-muted">{p.jersey ? `#${p.jersey}` : "no #"}</span>
               <span className="min-w-24 text-muted">{p.positions.join(" ") || "no positions"}</span>
+              <span className="w-20 text-muted">{grade(p)}</span>
               <span className="text-sm text-muted">{accounts.has(p.id) ? "Has an account" : "No account yet"}</span>
             </li>
           ))}
@@ -66,6 +84,10 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
                 <div className="w-16">
                   <label className="label">#</label>
                   <input name="jersey" defaultValue={p.jersey ?? ""} className="input" inputMode="numeric" maxLength={3} />
+                </div>
+                <div className="w-24">
+                  <label className="label">Grade</label>
+                  <input name="grade" defaultValue={gradeInput(p.classYear, today)} className="input" placeholder="7 or 2031" title={p.classYear ? `Class of ${p.classYear}` : "A grade (7, Jr) or the class year (2031)"} />
                 </div>
                 <div className="min-w-28 flex-1">
                   <label className="label">Positions</label>
@@ -96,7 +118,70 @@ export default async function Roster({ params }: PageProps<"/t/[teamId]/roster">
           ))}
         </ul>
       )}
+      {canEdit && list.length > 0 && <NextSeason teamId={teamId} season={season} players={list} />}
+      {canEdit && removed.length > 0 && (
+        <details className="card p-4">
+          <summary className="cursor-pointer font-semibold">Removed players ({removed.length})</summary>
+          <p className="mt-1 text-sm text-muted">Off the roster, with their history kept. Restore puts a player back.</p>
+          <ul className="mt-2 divide-y divide-line">
+            {removed.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+                <span className="min-w-32 flex-1">{p.name}</span>
+                <span className="w-12 tabular-nums text-muted">{p.jersey ? `#${p.jersey}` : ""}</span>
+                <span className="w-24 text-muted">{grade(p) || (p.classYear ? `Class of ${p.classYear}` : "")}</span>
+                <form action={restorePlayerAction.bind(null, teamId, p.id)}>
+                  <button className="btn btn-ghost text-sm">Restore</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
+  );
+}
+
+/**
+ * Start a new season: tick who is coming back. Players who will have graduated
+ * start unticked; everyone else ticked. Grades are shown as they will be that fall.
+ */
+function NextSeason({ teamId, season, players }: { teamId: string; season: number; players: RosterPlayer[] }) {
+  const yearEnd = season + 1;
+  const fall = (p: RosterPlayer) => (p.classYear ? gradeIn(p.classYear, yearEnd) : null);
+  const sorted = [...players].sort((a, b) => (fall(b) ?? -99) - (fall(a) ?? -99) || a.name.localeCompare(b.name));
+  const leaving = sorted.filter((p) => (fall(p) ?? 0) > 12).length;
+  const noGrade = sorted.filter((p) => !p.classYear).length;
+  return (
+    <details className="card p-4">
+      <summary className="cursor-pointer font-semibold">Start the {season} season</summary>
+      <form action={startSeasonAction.bind(null, teamId)} className="mt-2 flex flex-col gap-3">
+        <p className="text-sm text-muted">
+          Untick anyone who isn&apos;t coming back: they come off the roster and keep their history (Restore brings them back). Grades below are for fall {season}.
+          {leaving > 0 && ` ${leaving} will have graduated and start unticked.`}
+          {noGrade > 0 && ` ${noGrade} have no grade set.`} Then check numbers and positions above. Starting the{" "}
+          <Link href={`?season=${season === nextSeason(new Date()) ? season - 1 : season + 1}`} className="underline">
+            {season === nextSeason(new Date()) ? season - 1 : season + 1} season
+          </Link>{" "}
+          instead?
+        </p>
+        <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {sorted.map((p) => (
+            <li key={p.id}>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="returning" value={p.id} defaultChecked={(fall(p) ?? 0) <= 12} />
+                <span className="flex-1">
+                  {p.name} {p.jersey && <span className="text-muted">#{p.jersey}</span>}
+                </span>
+                <span className="text-sm text-muted">{gradeLabel(fall(p)) || "no grade"}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <ConfirmButton formAction={startSeasonAction.bind(null, teamId)} message={`Start the ${season} season? Unticked players come off the roster (their history is kept).`} className="btn btn-primary self-start">
+          Start the {season} season
+        </ConfirmButton>
+      </form>
+    </details>
   );
 }
 

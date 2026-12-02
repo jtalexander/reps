@@ -14,10 +14,9 @@ function source(over: Partial<ProfileSource> = {}): ProfileSource {
   return {
     publicOn: true,
     school: "Demo High",
-    player: { name: "Sam K", jersey: "7", positions: ["QB"], active: true },
+    player: { name: "Sam K", jersey: "7", positions: ["QB"], active: true, classYear: 2028 },
     profile: {
       displayName: "Sam Keller",
-      gradYear: 2028,
       heightIn: 74,
       weightLb: 190,
       bio: "Two-year starter.",
@@ -40,7 +39,7 @@ function source(over: Partial<ProfileSource> = {}): ProfileSource {
 
 describe("what the public may see", () => {
   it("nothing is public by default", () => {
-    const fresh = { displayName: "", gradYear: null, heightIn: null, weightLb: null, bio: "", published: false, showMeasurables: false, showGrades: false, showHighlights: false, publishedMetricIds: [] };
+    const fresh = { displayName: "", heightIn: null, weightLb: null, bio: "", published: false, showMeasurables: false, showGrades: false, showHighlights: false, publishedMetricIds: [] };
     expect(publicProfile(source({ profile: fresh }))).toBeNull();
     expect(publicProfile(source({ profile: null }))).toBeNull();
   });

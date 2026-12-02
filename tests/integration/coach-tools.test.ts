@@ -108,6 +108,38 @@ describe("coach tools", () => {
     expect(await pd.deleteAllPlayers(t.id, db)).toBe(2);
   });
 
+  it("roster: a spreadsheet, grades, a new season and restoring, each only on its own team", async () => {
+    const { createTeam } = await import("@/server/teams");
+    const r = await import("@/shared/roster/server");
+    const t = await createTeam(db, ownerId, "Roster", "youth");
+    const u = await createTeam(db, ownerId, "Roster 2", "youth");
+    const fall = new Date("2026-10-15T12:00:00Z");
+    const csv = "First,Last,#,Position,Grade,Email\nSamuel,Kowalski,12,X,8,sam@x.org\nJay,Ruiz,7,QB,12,\nBo,Lee,,RB,,";
+    expect(await r.addPlayersFromCsv(t.id, csv, fall, db)).toEqual({ added: 3, alreadyOn: 0, error: null });
+    expect(await r.addPlayersFromCsv(t.id, csv, fall, db)).toEqual({ added: 0, alreadyOn: 3, error: null }); // uploading again adds nobody
+    const list = await r.listRoster(t.id, {}, db);
+    expect(list.map((p) => [p.name, p.jersey, p.positions, p.classYear])).toEqual([
+      ["Bo L", null, ["RB"], null],
+      ["Jay R", "7", ["QB"], 2027],
+      ["Samuel K", "12", ["X"], 2031],
+    ]);
+    const [bo, jay, sam] = list;
+    await r.updatePlayer(t.id, bo!.id, { name: "Bo L", jersey: "#22", positions: "rb fb", grade: "Jr" }, fall, db);
+    await r.updatePlayer(u.id, sam!.id, { name: "Hijacked", jersey: "1", positions: "", grade: "" }, fall, db); // wrong team: nothing
+    expect(await r.rosterPlayer(t.id, bo!.id, {}, db)).toMatchObject({ jersey: "22", positions: ["RB", "FB"], classYear: 2028 });
+    expect(await r.rosterPlayer(t.id, sam!.id, {}, db)).toMatchObject({ name: "Samuel K", classYear: 2031 });
+    expect(await r.rosterPlayer(u.id, sam!.id, {}, db)).toBeNull();
+
+    expect(await r.startSeason(u.id, [], db)).toBe(0); // another team's season touches nobody here
+    expect(await r.startSeason(t.id, [bo!.id, sam!.id], db)).toBe(1); // the senior isn't coming back
+    expect((await r.listRoster(t.id, {}, db)).map((p) => p.name)).toEqual(["Bo L", "Samuel K"]);
+    expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).toBeNull();
+    await r.restorePlayers(u.id, [jay!.id], db); // wrong team: nothing
+    expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).toBeNull();
+    await r.restorePlayers(t.id, [jay!.id], db);
+    expect(await r.rosterPlayer(t.id, jay!.id, { activeOnly: true }, db)).not.toBeNull();
+  });
+
   it("counts AI spending per team and warns near the budget", async () => {
     const { createTeam } = await import("@/server/teams");
     const usage = await import("@/teach/usage");

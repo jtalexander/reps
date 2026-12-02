@@ -196,6 +196,8 @@ export const players = pgTable(
     jersey: text(),
     /** positions this player studies, in the coach's terms (QB, X, RB...) */
     positions: text().array().notNull().default(sql`'{}'::text[]`),
+    /** graduation year ("Class of 2031"), set by coaches; the grade is worked out from it each school year */
+    classYear: integer(),
     active: boolean().notNull().default(true),
     /** the account that claimed this roster spot (null = nobody yet); one account can hold a spot on several teams */
     userId: uuid().references(() => users.id, { onDelete: "set null" }),

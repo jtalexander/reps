@@ -104,14 +104,13 @@ export async function ensureProfile(teamId: string, playerId: string, database: 
   return row ?? null;
 }
 
-export async function saveProfile(teamId: string, playerId: string, input: { displayName: string; gradYear: number | null; heightIn: number | null; weightLb: number | null; bio: string }, database: Db = db) {
+export async function saveProfile(teamId: string, playerId: string, input: { displayName: string; heightIn: number | null; weightLb: number | null; bio: string }, database: Db = db) {
   if (!(await ensureProfile(teamId, playerId, database))) throw new ProspectError("That player isn't on this team.");
   const within = (n: number | null, lo: number, hi: number) => (n !== null && Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : null);
   await database
     .update(prospectProfiles)
     .set({
       displayName: input.displayName.trim().slice(0, 60),
-      gradYear: within(input.gradYear, 2000, 2100),
       heightIn: within(input.heightIn, 36, 96),
       weightLb: within(input.weightLb, 50, 500),
       bio: input.bio.trim().slice(0, 600),

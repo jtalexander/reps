@@ -112,8 +112,9 @@ export interface PublicProfile {
 export interface ProfileSource {
   publicOn: boolean;
   school: string;
-  player: { name: string; jersey: string | null; positions: string[]; active: boolean };
-  profile: (PublishState & { displayName: string; gradYear: number | null; heightIn: number | null; weightLb: number | null; bio: string; publishedMetricIds: string[] }) | null;
+  /** classYear is the roster's graduation year (the roster owns it; Prospect only shows it) */
+  player: { name: string; jersey: string | null; positions: string[]; active: boolean; classYear: number | null };
+  profile: (PublishState & { displayName: string; heightIn: number | null; weightLb: number | null; bio: string; publishedMetricIds: string[] }) | null;
   consent: ConsentRow | null;
   series: MetricSeries[];
   grades: { playbook: GradeInput | null; concepts: GradeInput | null };
@@ -134,7 +135,7 @@ export function publicProfile(src: ProfileSource): PublicProfile | null {
     name: p.displayName.trim() || src.player.name,
     jersey: src.player.jersey,
     positions: [...src.player.positions],
-    gradYear: p.gradYear,
+    gradYear: src.player.classYear,
     height: formatHeight(p.heightIn),
     weightLb: p.weightLb,
     bio: p.bio,

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanJersey, cleanPositions, parseRosterLines, rosterProblems } from "@/shared/roster/rules";
+import { alreadyOnRoster, classYearFrom, cleanJersey, cleanPositions, csvRows, gradeLabel, gradeOf, parseRosterCsv, parseRosterLines, rosterProblems, schoolYearEnd } from "@/shared/roster/rules";
 import { can, ROLES } from "@/shared/access/permissions";
 
 describe("roster rules", () => {
@@ -44,6 +44,74 @@ describe("roster rules", () => {
 
   it("the head coach, admins and coordinators manage the roster; assistants and view-only don't", () => {
     expect(ROLES.filter((r) => can(r, "roster.manage"))).toEqual(["owner", "admin", "coordinator"]);
+  });
+});
+
+describe("grades from the class year", () => {
+  const fall = new Date("2026-10-15T12:00:00Z");
+  const spring = new Date("2027-03-01T12:00:00Z");
+  const summer = new Date("2027-07-02T12:00:00Z");
+
+  it("the school year turns over on July 1", () => {
+    expect([fall, spring, summer].map(schoolYearEnd)).toEqual([2027, 2027, 2028]);
+  });
+
+  it("a grade moves up by itself and a senior graduates", () => {
+    expect([fall, spring, summer].map((d) => gradeLabel(gradeOf(2032, d)))).toEqual(["7th", "7th", "8th"]);
+    expect([fall, summer].map((d) => gradeLabel(gradeOf(2027, d)))).toEqual(["12th", "Graduated"]);
+    expect(gradeLabel(gradeOf(null, fall))).toBe("");
+    expect([1, 2, 3, 11, 0].map(gradeLabel)).toEqual(["1st", "2nd", "3rd", "11th", "K"]);
+  });
+
+  it("reads a grade or a class year however it's written", () => {
+    const read = (v: string) => classYearFrom(v, fall);
+    expect(["7", "7th", "Grade 7", "gr. 7", "7th grade"].map(read)).toEqual([2032, 2032, 2032, 2032, 2032]);
+    expect(["Fr", "So", "Jr.", "Sr", "Senior"].map(read)).toEqual([2030, 2029, 2028, 2027, 2027]);
+    expect(["2031", "Class of 2031", "'31"].map(read)).toEqual([2031, 2031, 2031]);
+    expect(["", "13", "abc", "0"].map(read)).toEqual([null, null, null, null]);
+    expect(read("K")).toBe(2039);
+  });
+});
+
+describe("roster spreadsheet", () => {
+  const fall = new Date("2026-10-15T12:00:00Z");
+
+  it("splits CSV cells: quotes, commas in quotes, CRLF, semicolons, tabs", () => {
+    expect(csvRows('a,"b, c","say ""hi"""\r\n1,2,3\r\n\r\n')).toEqual([["a", "b, c", 'say "hi"'], ["1", "2", "3"]]);
+    expect(csvRows("a;b\n1;2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(csvRows("a\tb\n1\t2")).toEqual([["a", "b"], ["1", "2"]]);
+  });
+
+  it("keeps the first name and last initial, reads number, positions and grade, ignores everything else", () => {
+    const csv = ["Last Name,First Name,Jersey #,Pos,Grade,Email,Phone,DOB", "Kowalski,Samuel,12,WR/DB,8,sam@x.org,555,2013-01-01", "Ruiz,Jay,7,QB,8th,,,", ",,,,,,,", "Lee,Bo,,RB,Jr,,,"].join("\n");
+    const r = parseRosterCsv(csv, fall);
+    expect(r.error).toBeNull();
+    expect(r.players).toEqual([
+      { name: "Samuel K", jersey: "12", positions: ["WR", "DB"], classYear: 2031 },
+      { name: "Jay R", jersey: "7", positions: ["QB"], classYear: 2031 },
+      { name: "Bo L", jersey: null, positions: ["RB"], classYear: 2028 },
+    ]);
+    expect(r.ignored).toEqual(["Email", "Phone", "DOB"]);
+    expect(r.trimmed).toBe(3);
+    expect(JSON.stringify(r.players)).not.toMatch(/Kowalski|sam@x|555|2013/);
+  });
+
+  it("one name column: 'First Last', 'Last, First' and already-short names", () => {
+    const r = parseRosterCsv('Player,No.,Class of\nSamuel Kowalski,12,2031\n"Ruiz, Jay",7,2030\nSam K,3,\nCher,9,', fall);
+    expect(r.players.map((p) => [p.name, p.classYear])).toEqual([["Samuel K", 2031], ["Jay R", 2030], ["Sam K", null], ["Cher", null]]);
+    expect(r.trimmed).toBe(2);
+  });
+
+  it("says what's wrong when there's no name column", () => {
+    expect(parseRosterCsv("Number,Position\n12,QB", fall).error).toMatch(/No name column/);
+    expect(parseRosterCsv("", fall).error).toMatch(/empty/);
+  });
+
+  it("knows a player who is already on the roster", () => {
+    const roster = [{ name: "Sam K", jersey: "12" }, { name: "Jo P", jersey: null }];
+    expect(alreadyOnRoster({ name: "sam  k", jersey: "#12", positions: [] }, roster)).toBe(true);
+    expect(alreadyOnRoster({ name: "Sam K", jersey: "7", positions: [] }, roster)).toBe(false);
+    expect(alreadyOnRoster({ name: "Jo P", jersey: null, positions: [] }, roster)).toBe(true);
   });
 });
 
