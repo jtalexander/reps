@@ -1,0 +1,1 @@
+ALTER TABLE "plays" ADD COLUMN "call_tags" jsonb DEFAULT '{}'::jsonb NOT NULL;

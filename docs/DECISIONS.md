@@ -23,6 +23,11 @@ Rulings made while building v1 (2026-11-17). Source brief: Jeremy's "Football Pl
 - `concept_key` lives on the play (not only in pass details) so run and option concepts link too.
 - **A formation drawing is not a play** (Jeremy, 2026-12-22). `plays.kind` is `play` or `formation`. A drawing is a formation when the page reader says so, or when it is an offensive lineup (7 or more players) with no play type and nobody given a job (`isFormationDrawing` in `src/domain/formations.ts`); it is set when the drawing is read or drawn, and migration 0038 sorted the plays already read. Formation drawings stay out of the coach's play lists, counts, install picker, print and wristband, and wait on the Formations page, where the coach ticks the ones to keep (copied into `teams.formations`) or sends one back as a play. The row is kept, not archived: its drawing would be read again otherwise. Giving a formation drawing a job or a play type makes it a play; nothing turns a play into a formation except the coach. Players' side is unchanged: an approved formation drawing still gives "name this formation" questions.
 
+## Installs and call sheets
+
+- **The coach's sorting tags** (Jeremy, 2026-12-22): `plays.call_tags` holds what a coach knows that the drawing doesn't say: yards expected (1-3, 4-7, 8-15, 16+), boundary or field, and a direction that overrules Reps' read (the only way a play is "middle"). Only the coach sets them (`src/domain/call-tags.ts`); Reps never guesses. They are playbook facets like any other, so they filter the Playbook and group the install.
+- **Group by** (`groupPlays` in `src/domain/facets.ts`): the install lays plays out by formation, play type, good against, yards expected, boundary or field, direction, concept or personnel. A play with several values is in each group; plays with none are in a last group. The call sheet is to be built on the same groups.
+
 ## AI extraction
 
 - Model: `ANTHROPIC_MODEL`, default `claude-opus-5-5`, effort high, structured output via zod (`messages.parse`), up to 3 attempts; refusals and truncation are reported as failures the coach fills in by hand.

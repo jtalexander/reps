@@ -25,6 +25,7 @@ import {
 import type { Box } from "@/ingest/boxes";
 import type { Concept } from "@/domain/concepts";
 import type { PlayData } from "@/domain/play";
+import type { CallTags } from "@/domain/call-tags";
 import type { GoodVs } from "@/domain/matchups";
 import type { Naming } from "@/domain/naming";
 import type { Terms } from "@/domain/terms";
@@ -289,6 +290,8 @@ export const plays = pgTable(
     side: text().$type<"offense" | "defense">().notNull().default("offense"),
     /** what it's good against: tags the coach kept or added, and Reps' suggestions he dropped */
     goodVs: jsonb().$type<GoodVs>().notNull().default({ yes: [], no: [] }),
+    /** the coach's own sorting tags for installs and call sheets: yards expected, boundary or field, direction */
+    callTags: jsonb().$type<CallTags>().notNull().default({}),
     approvedAt: timestamp({ withTimezone: true }),
     approvedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     sort: integer().notNull().default(0),

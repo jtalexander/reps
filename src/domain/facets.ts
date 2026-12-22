@@ -7,7 +7,7 @@
 import { offenseShape } from "./blocking";
 import { isLineman, type Player } from "./play";
 
-export const FACETS = ["side", "formation", "personnel", "shift", "motion", "concept", "pressure", "scheme", "type", "direction", "good_vs", "status", "install"] as const;
+export const FACETS = ["side", "formation", "personnel", "shift", "motion", "concept", "pressure", "scheme", "type", "direction", "good_vs", "yards", "field", "status", "install"] as const;
 export type Facet = (typeof FACETS)[number];
 export const FACET_LABEL: Record<Facet, string> = {
   side: "Offense or defense",
@@ -21,6 +21,8 @@ export const FACET_LABEL: Record<Facet, string> = {
   type: "Play type",
   direction: "Direction",
   good_vs: "Good against",
+  yards: "Yards expected",
+  field: "Boundary or field",
   status: "Approved",
   install: "Install",
 };
@@ -122,4 +124,51 @@ export function filterSummary(filter: Filter, labelOf: (f: Facet, v: string) => 
   return FACETS.filter((f) => filter[f]?.length)
     .map((f) => `${FACET_LABEL[f]}: ${filter[f]!.map((v) => labelOf(f, v)).join(" or ")}`)
     .join(" · ");
+}
+
+/** The ways a coach can lay his plays out in groups (the install, and later the call sheet). */
+export const GROUP_BY = ["formation", "type", "good_vs", "yards", "field", "direction", "concept", "personnel"] as const satisfies readonly Facet[];
+export type GroupBy = (typeof GROUP_BY)[number];
+export const isGroupBy = (v: unknown): v is GroupBy => (GROUP_BY as readonly string[]).includes(v as string);
+
+/** Groups that read in a set order (short before long, left before right); the rest go A to Z. */
+const SET_ORDER: Partial<Record<Facet, string[]>> = {
+  type: ["run", "option", "pass", "play_action", "rpo", "screen", "special", "defense"],
+  yards: ["short", "medium", "long", "shot"],
+  field: ["boundary", "field"],
+  direction: ["left", "middle", "right"],
+};
+
+export interface PlayGroup<T> {
+  /** the facet value, or "" for plays with no value for it */
+  value: string;
+  label: string;
+  rows: T[];
+}
+
+/**
+ * Plays laid out by one facet. A play with several values (good against
+ * Cover 2 and Cover 3) is in each of its groups; a play with none is in a
+ * last group named `noneLabel`. Plays keep their order inside a group.
+ */
+export function groupPlays<T extends { facets: PlayFacets }>(rows: T[], by: Facet, noneLabel: string): PlayGroup<T>[] {
+  const groups = new Map<string, PlayGroup<T>>();
+  const none: T[] = [];
+  for (const r of rows) {
+    const vals = r.facets[by] ?? [];
+    if (!vals.length) none.push(r);
+    for (const v of vals) {
+      const g = groups.get(v.value) ?? { value: v.value, label: v.label, rows: [] };
+      g.rows.push(r);
+      groups.set(v.value, g);
+    }
+  }
+  const order = SET_ORDER[by];
+  const rank = (v: string) => {
+    const i = order ? order.indexOf(v) : -1;
+    return i < 0 ? (order ? order.length : 0) : i;
+  };
+  const out = [...groups.values()].sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+  if (none.length) out.push({ value: "", label: noneLabel, rows: none });
+  return out;
 }

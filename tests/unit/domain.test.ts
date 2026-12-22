@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyConcept, LIBRARY_BY_KEY, recognizeConcept, CONCEPT_LIBRARY } from "@/domain/concepts";
 import { buildLook, defenderForKey } from "@/domain/defense";
+import { patchCallTags } from "@/domain/call-tags";
+import { groupPlays, type PlayFacets } from "@/domain/facets";
 import { formationNameFrom, isFormationDrawing } from "@/domain/formations";
 import { emptyPlay, flipPlay, PlayDataSchema, UNKNOWN, type PlayData, type Player } from "@/domain/play";
 import { readiness } from "@/domain/readiness";
@@ -221,5 +223,42 @@ describe("formation drawings", () => {
   it("reads the formation's name off the drawing's label", () => {
     expect(formationNameFrom("PRO RIGHT (21 personnel)")).toBe("PRO RIGHT");
     expect(formationNameFrom("Trips  right, stack vs 4-3")).toBe("TRIPS RIGHT STACK");
+  });
+});
+
+describe("laying plays out in groups", () => {
+  const play = (name: string, facets: PlayFacets) => ({ name, facets });
+  const v = (value: string, label = value) => [{ value, label }];
+  const rows = [
+    play("Shot", { yards: v("shot", "16+ yards (shot)"), good_vs: [...v("cover_3", "Cover 3"), ...v("cover_1", "Cover 1")], formation: v("TRIPS") }),
+    play("Dive", { yards: v("short", "1-3 yards"), formation: v("ACE") }),
+    play("Stick", { yards: v("medium", "4-7 yards"), good_vs: v("cover_3", "Cover 3"), formation: v("TRIPS") }),
+    play("Untagged", {}),
+  ];
+
+  it("groups by a tag in its natural order, with untagged plays last", () => {
+    const g = groupPlays(rows, "yards", "No yards tagged");
+    expect(g.map((x) => x.label)).toEqual(["1-3 yards", "4-7 yards", "16+ yards (shot)", "No yards tagged"]);
+    expect(g.at(-1)!.rows.map((r) => r.name)).toEqual(["Untagged"]);
+    expect(g.at(-1)!.value).toBe("");
+  });
+
+  it("puts a play in every group it belongs to, and names go A to Z", () => {
+    const g = groupPlays(rows, "good_vs", "None");
+    expect(g.map((x) => [x.label, x.rows.map((r) => r.name)])).toEqual([
+      ["Cover 1", ["Shot"]],
+      ["Cover 3", ["Shot", "Stick"]],
+      ["None", ["Dive", "Untagged"]],
+    ]);
+    expect(groupPlays(rows, "formation", "None").map((x) => x.label)).toEqual(["ACE", "TRIPS", "None"]);
+    expect(groupPlays([rows[0]!], "formation", "None")).toHaveLength(1); // no empty "none" group
+  });
+
+  it("sets, keeps and clears the coach's tags", () => {
+    const a = patchCallTags({}, { yards: "short", field: "boundary" });
+    expect(a).toEqual({ yards: "short", field: "boundary" });
+    expect(patchCallTags(a, { dir: "middle" })).toEqual({ yards: "short", field: "boundary", dir: "middle" });
+    expect(patchCallTags(a, { yards: null })).toEqual({ field: "boundary" });
+    expect(() => patchCallTags(a, { yards: "a mile" as never })).toThrow();
   });
 });

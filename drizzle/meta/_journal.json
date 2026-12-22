@@ -274,6 +274,13 @@
       "when": 1797942847658,
       "tag": "0038_play_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797944580033,
+      "tag": "0039_play_call_tags",
+      "breakpoints": true
     }
   ]
 }

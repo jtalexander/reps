@@ -133,6 +133,18 @@ describe("formations and the playbook", () => {
     expect(smashRow.facets.personnel?.[0]?.value).toBe("10");
     expect(smashRow.facets.direction?.[0]?.value).toBe("right");
     expect(rows.find((x) => x.name.startsWith("PRO RIGHT"))!.facets.personnel?.[0]?.value).toBe("21");
+    // the coach's sorting tags: set on his own plays only, and they become filters and groups
+    const { setCallTags } = await import("@/server/plays");
+    expect(await setCallTags(other2.id, [a!.id], { yards: "shot" }, db)).toBe(0); // another team's play: nothing
+    expect(await setCallTags(team.id, [a!.id, b!.id], { yards: "long", field: "boundary" }, db)).toBe(2);
+    expect(await setCallTags(team.id, [a!.id], { field: null, dir: "middle" }, db)).toBe(1);
+    const tagged = (await pb.playbookPlays(team.id, db)).find((x) => x.id === a!.id)!;
+    expect(tagged.facets.yards).toEqual([{ value: "long", label: "8-15 yards" }]);
+    expect(tagged.facets.field).toEqual([]);
+    expect(tagged.facets.direction).toEqual([{ value: "middle", label: "Middle" }]); // the coach's word beats the name's "RIGHT"
+    expect((await pb.playbookPlays(team.id, db)).find((x) => x.id === b!.id)!.facets.field?.[0]?.value).toBe("boundary");
+    await setCallTags(team.id, [a!.id], { dir: null }, db);
+
     const views = await pb.saveView(team.id, "Trips passes", "formation=TRIPS&type=pass", db);
     expect(views.map((v) => v.name)).toEqual(["Trips passes"]);
     expect(await pb.saveView(team.id, "trips passes", "formation=TRIPS", db)).toHaveLength(1); // same name replaces

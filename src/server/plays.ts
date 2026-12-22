@@ -13,6 +13,7 @@ import {
   teamConcepts as mergeConcepts,
   type Concept,
 } from "@/domain/concepts";
+import { CallTagsPatchSchema, patchCallTags, type CallTagsPatch } from "@/domain/call-tags";
 import { isFormationDrawing } from "@/domain/formations";
 import { isDefense, PlayDataSchema, type PlayData } from "@/domain/play";
 import { readiness, type Level } from "@/domain/readiness";
@@ -190,4 +191,22 @@ export async function approvedPlays(teamId: string, ids?: string[], database: Db
   const where = [eq(plays.teamId, teamId), eq(plays.status, "approved"), eq(plays.archived, false)];
   if (ids?.length) where.push(inArray(plays.id, ids));
   return database.select().from(plays).where(and(...where)).orderBy(asc(plays.sourcePage), asc(plays.boxIndex));
+}
+
+/**
+ * Set or clear the coach's sorting tags (yards expected, boundary or field,
+ * direction) on some of the team's plays. Returns how many plays changed.
+ */
+export async function setCallTags(teamId: string, ids: string[], patch: CallTagsPatch, database: Db = db) {
+  const change = CallTagsPatchSchema.parse(patch);
+  const clean = [...new Set(ids)].filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 300);
+  if (!clean.length || !Object.keys(change).length) return 0;
+  const rows = await database.select({ id: plays.id, callTags: plays.callTags }).from(plays).where(and(eq(plays.teamId, teamId), inArray(plays.id, clean)));
+  for (const r of rows) {
+    await database
+      .update(plays)
+      .set({ callTags: patchCallTags(r.callTags, change) })
+      .where(and(eq(plays.teamId, teamId), eq(plays.id, r.id)));
+  }
+  return rows.length;
 }
