@@ -283,6 +283,8 @@ export const plays = pgTable(
     qbReady: boolean().notNull().default(false),
     /** picked one by one for this week's install (topics can be in the install too) */
     inInstall: boolean().notNull().default(false),
+    /** a play, or a formation drawing (a lineup with no jobs): formations stay out of play lists and sit on the Formations page */
+    kind: text().$type<"play" | "formation">().notNull().default("play"),
     /** an offensive play or a defensive call */
     side: text().$type<"offense" | "defense">().notNull().default("offense"),
     /** what it's good against: tags the coach kept or added, and Reps' suggestions he dropped */

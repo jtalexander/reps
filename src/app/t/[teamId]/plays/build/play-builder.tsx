@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PlaySvg, type LineRef } from "@/components/play-svg";
+import { isFormationDrawing } from "@/domain/formations";
 import type { Naming } from "@/domain/naming";
 import { applyBlocking, frontOk, newBlocking, resolveBlocking, ROLE_LABEL, RULE_LABEL, RULES, schemeForWords, withScheme, type TeamScheme } from "@/domain/blocking";
 import { motionKind } from "@/domain/motion-draw";
@@ -503,6 +504,16 @@ export function PlayBuilder(props: {
       play.blocking = { ...play.blocking, front: main, drawn: false };
       play.players = applyBlocking(play, play.blocking, main);
     }
+    // a new drawing with no play type and nobody given a job is a formation: saved as one, never as a play
+    if (!props.playId && !props.save && !props.planId && isFormationDrawing(play)) {
+      const f = await safeCall(() => saveFormationAction(props.teamId, { name: formationName || name, players: play.players }), "Saving the formation");
+      setBusy(false);
+      return setMsg(
+        f.ok
+          ? `Nobody has a job yet, so this was saved as the formation ${f.formation.name}, not a play. Draw a route or a block (or pick the play type) and save again to make it a play.`
+          : `Nobody has a job yet, so this is a formation, not a play. ${f.error}`,
+      );
+    }
     const r = await safeCall(() => (props.save ? props.save(props.playId, play) : saveBuiltPlayAction(props.teamId, props.playId, play)), "Saving");
     setBusy(false);
     if (!r.ok) return setMsg(r.error);
@@ -562,7 +573,7 @@ export function PlayBuilder(props: {
           <label className="flex flex-col gap-1 text-xs">
             Play type
             <select className="input" value={String(data.play_type)} onChange={(e) => set((d) => ({ ...d, play_type: e.target.value as PlayData["play_type"] }))}>
-              <option value="unknown">Formation only</option>
+              <option value="unknown">Not picked</option>
               {PLAY_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t.replace("_", " ")}

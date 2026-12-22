@@ -9,6 +9,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { plays, teams, uploadPages, uploads } from "@/db/schema";
+import { isFormationDrawing } from "@/domain/formations";
 import { emptyPlay, PlayDataSchema, UNKNOWN } from "@/domain/play";
 import { detectBoxes, type Box } from "@/ingest/boxes";
 import { extractPlay, hasApiKey, askModel } from "@/ingest/extract";
@@ -244,6 +245,8 @@ export async function extractPlayRow(teamId: string, playId: string, opts: { dat
         name: data.name,
         playType: String(data.play_type),
         conceptKey: data.concept_key,
+        // a lineup with no jobs is a formation drawing: it goes to the Formations page, not the plays
+        kind: isFormationDrawing(data) ? "formation" : "play",
         extraction: "done",
         status,
         qbReady,

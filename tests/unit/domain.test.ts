@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyConcept, LIBRARY_BY_KEY, recognizeConcept, CONCEPT_LIBRARY } from "@/domain/concepts";
 import { buildLook, defenderForKey } from "@/domain/defense";
-import { flipPlay, PlayDataSchema, UNKNOWN } from "@/domain/play";
+import { formationNameFrom, isFormationDrawing } from "@/domain/formations";
+import { emptyPlay, flipPlay, PlayDataSchema, UNKNOWN, type PlayData, type Player } from "@/domain/play";
 import { readiness } from "@/domain/readiness";
 import { normalizeRouteName, routePath } from "@/domain/routes";
 import { candidates, isCorrect, questionsFor, typesForPositions, type QuizContext, type QuizPlay } from "@/domain/quiz";
@@ -189,5 +190,36 @@ describe("extraction conversion", () => {
     expect(x.route!.depth_yards).toBe(UNKNOWN);
     expect(x.route!.path!.at(-1)).toEqual([6, 8]);
     expect(d.field_confidence["formation.name"]).toBe("low");
+  });
+});
+
+describe("formation drawings", () => {
+  const at = (id: string, x: number, y: number, more: Partial<Player> = {}): Player => ({ id, position: id, x, y, on_ball: y === 0, side: "middle", split: null, assignment_type: "unknown", route: null, block: null, path: null, notes: null, ...more });
+  const eleven = ["LT", "LG", "C", "RG", "RT", "X", "Y", "Z", "H", "QB", "RB"].map((id, i) => at(id, i - 5, 0));
+  const lineup: PlayData = { ...emptyPlay("TRIPS RIGHT"), players: eleven };
+
+  it("a lineup with no play type and no jobs is a formation, not a play", () => {
+    expect(isFormationDrawing(lineup)).toBe(true);
+    expect(isFormationDrawing({ ...lineup, play_type: "run" })).toBe(false);
+    expect(isFormationDrawing({ ...lineup, players: eleven.slice(0, 6) })).toBe(false); // half a drawing
+    expect(isFormationDrawing({ ...lineup, side: "defense" })).toBe(false);
+  });
+
+  it("any job makes it a play, unless the page reader said it's a formation", () => {
+    const route = { name: "go", depth_yards: "unknown" as const, break_direction: "unknown" as const, notes: null, path: null };
+    for (const job of [{ route }, { block: { type: "base", target: null, path: null } }, { path: [[0, 0], [0, 4]] as [number, number][] }]) {
+      const drawn = { ...lineup, players: eleven.map((p) => (p.id === "X" ? { ...p, ...job } : p)) };
+      expect(isFormationDrawing(drawn)).toBe(false);
+      expect(isFormationDrawing(drawn, true)).toBe(true);
+    }
+    // a one-point "line" is a dot, not a job
+    expect(isFormationDrawing({ ...lineup, players: eleven.map((p) => (p.id === "X" ? { ...p, path: [[0, 0]] as [number, number][] } : p)) })).toBe(true);
+    // the reader can't make a play with a type into a formation
+    expect(isFormationDrawing({ ...lineup, play_type: "pass" }, true)).toBe(false);
+  });
+
+  it("reads the formation's name off the drawing's label", () => {
+    expect(formationNameFrom("PRO RIGHT (21 personnel)")).toBe("PRO RIGHT");
+    expect(formationNameFrom("Trips  right, stack vs 4-3")).toBe("TRIPS RIGHT STACK");
   });
 });

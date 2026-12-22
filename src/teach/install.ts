@@ -106,12 +106,12 @@ export interface InstallPlay {
   goodVs: string[];
 }
 
-/** Every play with a drawing Reps can show (converted or drawn), with its tags and install state. */
+/** Every play with a drawing Reps can show (converted or drawn), with its tags and install state. Formation drawings aren't plays. */
 export async function installPlays(teamId: string, database: Db = db): Promise<InstallPlay[]> {
   const rows = await database
     .select()
     .from(plays)
-    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)))
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")))
     .orderBy(asc(plays.sourcePage), asc(plays.boxIndex), asc(plays.name));
   const { naming } = await getNaming(teamId, database);
   const concepts = await conceptsForTeam(teamId, database);

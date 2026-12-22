@@ -13,6 +13,7 @@ import {
   teamConcepts as mergeConcepts,
   type Concept,
 } from "@/domain/concepts";
+import { isFormationDrawing } from "@/domain/formations";
 import { isDefense, PlayDataSchema, type PlayData } from "@/domain/play";
 import { readiness, type Level } from "@/domain/readiness";
 
@@ -29,11 +30,12 @@ export async function getPlay(teamId: string, playId: string, database: Db = db)
   return row ?? null;
 }
 
+/** The team's plays. Formation drawings aren't plays: they are on the Formations page. */
 export async function listPlays(teamId: string, database: Db = db): Promise<PlayRow[]> {
   return database
     .select()
     .from(plays)
-    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)))
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")))
     .orderBy(asc(plays.sourcePage), asc(plays.boxIndex), asc(plays.createdAt));
 }
 
@@ -77,7 +79,7 @@ export async function createBuiltPlay(teamId: string, input: unknown, database: 
   const data = PlayDataSchema.parse(input);
   const [row] = await database
     .insert(plays)
-    .values({ teamId, ...columnsFor(data), sourceText: "", aiRaw: { built: true }, extraction: "done", status: "draft" })
+    .values({ teamId, ...columnsFor(data), kind: isFormationDrawing(data) ? "formation" : "play", sourceText: "", aiRaw: { built: true }, extraction: "done", status: "draft" })
     .returning({ id: plays.id });
   return row!.id;
 }
@@ -95,9 +97,11 @@ export async function savePlayData(
   // a play converted from a drawing goes back to "to check" when edited; reads come from Teach, not this play
   // a defensive call has no offensive read checklist either
   const { status, qbReady } = isConverted(current) || isDefense(data) ? { status: "draft" as const, qbReady: false } : statusFor(data, opts.level, current.status === "approved");
+  // a formation drawing the coach gives jobs or a play type becomes a play (never the other way without being asked)
+  const becamePlay = current.kind === "formation" && !isFormationDrawing(data) && (data.play_type !== "unknown" || !current.data || isFormationDrawing(current.data));
   const [row] = await database
     .update(plays)
-    .set({ ...columnsFor(data), status, qbReady, ...(status !== "approved" ? { approvedAt: null, approvedBy: null } : {}) })
+    .set({ ...columnsFor(data), ...(becamePlay ? { kind: "play" as const } : {}), status, qbReady, ...(status !== "approved" ? { approvedAt: null, approvedBy: null } : {}) })
     .where(and(eq(plays.teamId, teamId), eq(plays.id, playId)))
     .returning();
   return row!;

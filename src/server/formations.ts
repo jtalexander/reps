@@ -3,12 +3,12 @@
  * when a player moves in the formation, move him in the plays drawn from it.
  */
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, type Db } from "@/db";
 import { plays, teams } from "@/db/schema";
-import { formationKey, lineupOnly, moveToFormation, type TeamFormation } from "@/domain/formations";
+import { formationKey, formationNameFrom, lineupOnly, moveToFormation, type TeamFormation } from "@/domain/formations";
 import { isDefense, PlayDataSchema, PlayerSchema } from "@/domain/play";
 
 export async function listFormations(teamId: string, database: Db = db): Promise<TeamFormation[]> {
@@ -19,7 +19,7 @@ export async function listFormations(teamId: string, database: Db = db): Promise
 /** Plays drawn from a formation: their formation is named the same. */
 async function playsIn(teamId: string, name: string, database: Db) {
   const key = formationKey(name);
-  const rows = await database.select({ id: plays.id, data: plays.data }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.archived, false)));
+  const rows = await database.select({ id: plays.id, data: plays.data }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")));
   return rows.filter((r) => {
     const d = PlayDataSchema.safeParse(r.data);
     return d.success && !isDefense(d.data) && formationKey(d.data.formation.name) === key;
@@ -27,7 +27,7 @@ async function playsIn(teamId: string, name: string, database: Db) {
 }
 
 export async function formationUse(teamId: string, database: Db = db): Promise<Record<string, number>> {
-  const rows = await database.select({ data: plays.data }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.archived, false)));
+  const rows = await database.select({ data: plays.data }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")));
   const out: Record<string, number> = {};
   for (const r of rows) {
     const k = r.data?.formation?.name ? formationKey(r.data.formation.name) : "";
@@ -73,20 +73,39 @@ export async function deleteFormation(teamId: string, id: string, database: Db =
   await database.update(teams).set({ formations: next }).where(eq(teams.id, teamId));
 }
 
-/** Formation-only plays from the playbook (drawn with no jobs) that aren't saved formations yet. */
+/**
+ * Formation drawings read from the playbook (or drawn with no jobs) that
+ * aren't saved formations yet. They are kept out of the plays; the coach
+ * ticks the ones to keep, or says one is really a play.
+ */
 export async function playbookFormations(teamId: string, database: Db = db) {
   const saved = new Set((await listFormations(teamId, database)).map((f) => formationKey(f.name)));
-  const rows = await database.select({ id: plays.id, name: plays.name, data: plays.data, playType: plays.playType }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.archived, false)));
+  const rows = await database
+    .select({ id: plays.id, name: plays.name, data: plays.data })
+    .from(plays)
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "formation")))
+    .orderBy(asc(plays.sourcePage), asc(plays.boxIndex), asc(plays.createdAt));
   const seen = new Set<string>();
   const out: Array<{ id: string; name: string; data: NonNullable<(typeof rows)[number]["data"]> }> = [];
   for (const r of rows) {
-    if (!r.data || r.playType !== "unknown" || isDefense(r.data) || r.data.players.length < 7) continue;
-    // a formation drawing: nobody has a job
-    if (r.data.players.some((p) => p.route || p.block || (p.path && p.path.length > 1))) continue;
-    const name = formationKey(r.name.replace(/\(.*?\)/g, "").replace(/\s+vs\.?\s+.*$/i, ""));
+    if (!r.data || !r.data.players.length) continue;
+    const label = r.name && r.name !== "unknown" ? r.name : r.data.formation.name;
+    const name = formationNameFrom(label === "unknown" ? "" : label);
     if (!name || saved.has(name) || seen.has(name)) continue;
     seen.add(name);
     out.push({ id: r.id, name, data: r.data });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The coach's call on what a drawing is: a formation (out of the plays, onto
+ * the Formations page) or a play (back in the plays).
+ */
+export async function setPlayKind(teamId: string, playId: string, kind: "play" | "formation", database: Db = db) {
+  if (kind !== "play" && kind !== "formation") throw new Error("Pick play or formation.");
+  const [row] = await database.select({ id: plays.id, data: plays.data }).from(plays).where(and(eq(plays.teamId, teamId), eq(plays.id, playId)));
+  if (!row) throw new Error("That play wasn't found.");
+  if (kind === "formation" && (!row.data || isDefense(row.data))) throw new Error("Only an offensive drawing can be a formation.");
+  await database.update(plays).set({ kind }).where(and(eq(plays.teamId, teamId), eq(plays.id, playId)));
 }

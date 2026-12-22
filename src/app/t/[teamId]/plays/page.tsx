@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { plays } from "@/db/schema";
 import { MenuButton } from "@/components/menu-button";
+import { playbookFormations } from "@/server/formations";
 import { requireCoach } from "@/server/teams";
 import { OldPlays } from "./old-plays";
 import { PagesView } from "./pages-view";
@@ -25,7 +26,9 @@ export default async function Playbook({ params, searchParams }: PageProps<"/t/[
   const [c] = await db
     .select({ n: sql<number>`count(*) filter (where jsonb_array_length(coalesce(${plays.data}->'players', '[]'::jsonb)) > 0)::int` })
     .from(plays)
-    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)));
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")));
+  // formation drawings aren't plays: say where they are
+  const waiting = (await playbookFormations(teamId)).length;
   const pages = sp.view === "pages" || !c?.n;
 
   const t = `/t/${teamId}`;
@@ -66,5 +69,20 @@ export default async function Playbook({ params, searchParams }: PageProps<"/t/[
     </div>
   );
 
-  return pages ? <PagesView teamId={teamId} sp={sp} header={header} /> : <PlaysView teamId={teamId} sp={sp} header={header} />;
+  const note = waiting > 0 && (
+    <p className="text-sm text-muted">
+      {waiting} formation drawing{waiting === 1 ? "" : "s"} from your playbook {waiting === 1 ? "is" : "are"} kept out of your plays.{" "}
+      <Link href={`${t}/plays/formations`} className="font-semibold text-ink underline">
+        See {waiting === 1 ? "it" : "them"} on Formations
+      </Link>
+    </p>
+  );
+  const top = (
+    <>
+      {header}
+      {note}
+    </>
+  );
+
+  return pages ? <PagesView teamId={teamId} sp={sp} header={top} /> : <PlaysView teamId={teamId} sp={sp} header={top} />;
 }

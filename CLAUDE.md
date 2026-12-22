@@ -51,6 +51,7 @@ pnpm tsx scripts/breakdown-report.ts marked-frames.json  # Breakdown: formation 
 - Players are only ever quizzed on `status = 'approved'` plays. Approval requires `readiness(...).complete`.
 - Quiz answers and explanations never reach the client before the player answers; diagrams sent to players go through `diagramData()` (strips names, reads, and the hidden player's route).
 - Every query on team data filters by `team_id`. Never look up a play/upload/session by id alone.
+- A formation drawing is a row in `plays` with `kind = 'formation'`, not a play. A new list or count of the coach's plays filters `kind = 'play'` (as `listPlays` and `installPlays` do); formation drawings are shown only on the Formations page.
 - A coach edit to a field removes it from `suggested`, `from_concept` and `field_confidence` — concept edits must not overwrite what a coach typed.
 - Player data is first name + last initial, jersey, positions, and their account: a username and a parent or guardian's email. Never ask a player for their own email, a birthday, a phone number or a photo.
 - A player's identity comes from their account (`players.user_id`), never from a cookie or a form field. `users.kind` and `users.guardian_email` are set only by the server (`input: false` in `src/lib/auth.ts`); a player account must never reach a coach page or accept a coach invite. Teaching pictures and videos may show players: they are team-private, never given a public link, and never used outside the team.
