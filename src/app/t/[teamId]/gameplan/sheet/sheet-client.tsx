@@ -8,6 +8,11 @@ import {
   addSection,
   buildSheet,
   COMMON_SECTIONS,
+  dropRule,
+  resolveSheet,
+  ruleText,
+  sheetFromTemplate,
+  type SheetTemplate,
   MAX_SECTIONS,
   movePlay,
   moveSection,
@@ -46,7 +51,25 @@ const icon = "inline-flex h-8 w-8 items-center justify-center border border-line
  * The play sheet builder: lay the sections out from a grouping (or start
  * empty), then name, order and fill them. Every change saves.
  */
-export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays }: { teamId: string; planId: string; canPrint: boolean; canEdit: boolean; initial: PlaySheet; plays: SheetPlay[] }) {
+export function SheetBuilder({
+  teamId,
+  planId,
+  canPrint,
+  canEdit,
+  initial,
+  plays,
+  layout,
+}: {
+  teamId: string;
+  planId: string;
+  canPrint: boolean;
+  canEdit: boolean;
+  /** the sheet as stored: rules and the coach's own order (shown worked out) */
+  initial: PlaySheet;
+  plays: SheetPlay[];
+  /** the team's own layout, set up on "How you call it" */
+  layout: SheetTemplate | null;
+}) {
   const router = useRouter();
   const [sheet, setSheet] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -55,8 +78,12 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
   const [newName, setNewName] = useState("");
   const byId = new Map(plays.map((p) => [p.id, p]));
   const planIds = plays.map((p) => p.id);
-  const waiting = offSheet(sheet, planIds);
-  const on = sheetOrder(sheet).length;
+  // what the sheet reads today: sections with a rule hold the plays that fit
+  const shown = resolveSheet(sheet, plays);
+  const shownIds = (id: string) => shown.sections.find((x) => x.id === id)?.playIds ?? [];
+  const waiting = offSheet(shown, planIds);
+  const on = sheetOrder(shown).length;
+  const labels = Object.fromEntries(GROUP_BY.map((g) => [g, Object.fromEntries(plays.flatMap((p) => (p.facets[g] ?? []).map((v) => [v.value, v.label])))]));
 
   const save = async (next: PlaySheet, text?: string) => {
     if (next === sheet) return;
@@ -81,6 +108,11 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
     void save(addSection(sheet, name));
     setNewName("");
   };
+  const useLayout = () => {
+    if (!layout?.length) return;
+    if (sheet.sections.length && sure !== "layout") return setSure("layout");
+    void save(sheetFromTemplate(layout), "Laid out your way. Sections with a rule fill themselves; fill the others by hand.");
+  };
   const unused = COMMON_SECTIONS.filter((n) => !sheet.sections.some((s) => s.name.toLowerCase() === n.toLowerCase()));
 
   return (
@@ -90,13 +122,24 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{sheet.sections.length ? "Lay it out again from" : "Start by laying it out from"}</span>
             <div className="flex flex-wrap gap-1">
+              {layout && layout.length > 0 && (
+                <button className={`px-2.5 py-1 text-sm font-semibold ${sure === "layout" ? "bg-warn-bg text-warn" : "bg-brand text-brand-ink"}`} disabled={saving} onClick={useLayout}>
+                  {sure === "layout" ? "Replace the sheet with your layout?" : "Your layout"}
+                </button>
+              )}
               {GROUP_BY.map((g) => (
                 <button key={g} className={`px-2.5 py-1 text-sm ${sure === `build:${g}` ? "bg-warn-bg font-semibold text-warn" : "border border-line bg-card hover:border-ink"}`} disabled={saving} onClick={() => build(g)}>
                   {sure === `build:${g}` ? `Replace the sheet with ${BUILD_LABEL[g].toLowerCase()}?` : BUILD_LABEL[g]}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-muted">One section per group, with every play in the plan. Yards and boundary or field come from the tags you set on the install page.</span>
+            <span className="text-xs text-muted">
+              One section per group, with every play in the plan. Yards and boundary or field come from the tags you set on the install page.{" "}
+              <Link href={`/t/${teamId}/plays/calling?plan=${planId}`} className="underline">
+                {layout?.length ? "Change your layout by describing it" : "Or describe how you lay out your sheet, and Reps sets it up"}
+              </Link>
+              .
+            </span>
           </div>
           <div className="flex flex-col gap-1 border-t border-line pt-3">
             <span className="font-semibold">Add your own section</span>
@@ -129,7 +172,7 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
         <p className="card p-6 text-center text-muted">No sections yet. Lay the sheet out from a grouping above, or add your own sections.</p>
       ) : (
         <div className="grid items-start gap-3 lg:grid-cols-2">
-          {sheet.sections.map((s, i) => {
+          {shown.sections.map((s, i) => {
             const rest = plays.filter((p) => !s.playIds.includes(p.id));
             return (
               <section key={s.id} className="card flex flex-col gap-2 p-3">
@@ -155,8 +198,18 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
                     </>
                   )}
                 </div>
+                {s.rule && (
+                  <p className="text-xs text-muted">
+                    Fills itself: {ruleText(s.rule, labels)}.{" "}
+                    {canEdit && (
+                      <button className="underline" disabled={saving} onClick={() => save(dropRule(sheet, s.id, s.playIds))}>
+                        Stop, keep these plays
+                      </button>
+                    )}
+                  </p>
+                )}
                 {s.playIds.length === 0 ? (
-                  <p className="text-sm text-muted">No plays in this section yet.</p>
+                  <p className="text-sm text-muted">{s.rule ? "No play in the plan fits yet." : "No plays in this section yet."}</p>
                 ) : (
                   <ol className="flex flex-col">
                     {s.playIds.map((id, k) => {
@@ -176,10 +229,10 @@ export function SheetBuilder({ teamId, planId, canPrint, canEdit, initial, plays
                           </span>
                           {canEdit && (
                             <span className="flex shrink-0 gap-1">
-                              <button className={icon} disabled={saving || k === 0} aria-label={`Move ${p.name} up`} onClick={() => save(movePlay(sheet, s.id, id, -1))}>
+                              <button className={icon} disabled={saving || k === 0} aria-label={`Move ${p.name} up`} onClick={() => save(movePlay(sheet, s.id, id, -1, shownIds(s.id)))}>
                                 <Arrow up />
                               </button>
-                              <button className={icon} disabled={saving || k === s.playIds.length - 1} aria-label={`Move ${p.name} down`} onClick={() => save(movePlay(sheet, s.id, id, 1))}>
+                              <button className={icon} disabled={saving || k === s.playIds.length - 1} aria-label={`Move ${p.name} down`} onClick={() => save(movePlay(sheet, s.id, id, 1, shownIds(s.id)))}>
                                 <Arrow />
                               </button>
                               <button className={icon} disabled={saving} aria-label={`Take ${p.name} out of ${s.name}`} onClick={() => save(removePlay(sheet, s.id, id))}>

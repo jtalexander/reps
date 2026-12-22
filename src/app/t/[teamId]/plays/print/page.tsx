@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BLOCK_FRONTS, frontOk } from "@/domain/blocking";
 import { FRONTS, type Front } from "@/domain/defense";
 import { filterFrom, filterQuery, fits } from "@/domain/facets";
+import { planSheet } from "@/domain/play-sheet";
 import { lookLabel } from "@/domain/matchups";
 import { COVERAGES, type Coverage, type PlayData } from "@/domain/play";
 import { getPlan, installNameFor, planPlays } from "@/server/game-plans";
@@ -72,7 +73,7 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
 
   const per = [1, 2, 4, 6].includes(Number(sp.per)) ? Number(sp.per) : 4;
   // a plan with a play sheet prints in the sheet's sections unless the coach picks another grouping
-  const sheetSections = (plan?.sheet.sections ?? []).filter((s) => s.playIds.some((id) => list.some((p) => p.id === id)));
+  const sheetSections = (plan ? planSheet(plan.sheet, plan.playIds, await playbookPlays(teamId)).sections : []).filter((s) => s.playIds.some((id) => list.some((p) => p.id === id)));
   const group = sp.group === "formation" || sp.group === "none" || sp.group === "type" ? sp.group : sheetSections.length ? "sheet" : "type";
   // scout look: from the plan's scouting first
   const covFromPlan = plan?.theyShow.find((k) => (COVERAGES as readonly string[]).includes(k));

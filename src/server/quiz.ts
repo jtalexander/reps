@@ -15,6 +15,7 @@ import { buildQuiz, nextState, type QuizMode, type SrsState } from "@/domain/srs
 import { term, TermsSchema } from "@/domain/terms";
 import { bandOf, wristbandFrom } from "@/domain/wristband";
 import { installPlayIds } from "@/teach/install";
+import { callExtras, playbookPlays } from "./playbook";
 import { approvedPlays } from "./plays";
 
 export type Team = typeof teams.$inferSelect;
@@ -38,7 +39,12 @@ export function contextFor(team: Team, position: string): QuizContext {
 
 export async function quizPlays(teamId: string, ids?: string[], database: Db = db): Promise<QuizPlay[]> {
   const rows = await approvedPlays(teamId, ids, database);
-  return rows.filter((r) => r.data).map((r) => ({ id: r.id, data: r.data!, qbReady: r.qbReady, goodVs: r.goodVs.yes }));
+  // a call recipe that says the strength, motion or concept: each play's words for them, as the band prints them
+  const [team] = await database.select({ w: teams.wristband }).from(teams).where(eq(teams.id, teamId));
+  const w = wristbandFrom(team?.w);
+  const wordy = bandOf(w, w.teachBand).calling.recipe.some((p) => p !== "formation" && p !== "play");
+  const extras = wordy ? new Map((await playbookPlays(teamId, database)).map((r) => [r.id, callExtras(r)])) : null;
+  return rows.filter((r) => r.data).map((r) => ({ id: r.id, data: r.data!, qbReady: r.qbReady, goodVs: r.goodVs.yes, ...(extras?.get(r.id) ? { call: extras.get(r.id) } : {}) }));
 }
 
 export async function srsFor(playerId: string, database: Db = db): Promise<SrsState[]> {

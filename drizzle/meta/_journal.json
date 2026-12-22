@@ -288,6 +288,13 @@
       "when": 1797945168064,
       "tag": "0040_game_plan_sheet",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797946589317,
+      "tag": "0041_team_call_system",
+      "breakpoints": true
     }
   ]
 }

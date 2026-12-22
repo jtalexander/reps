@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Facet } from "@/domain/facets";
 import { cleanSheet } from "@/domain/play-sheet";
+import { getCallSystem } from "@/server/call-system";
 import { getPlan } from "@/server/game-plans";
 import { playbookPlays } from "@/server/playbook";
 import { requireCoach } from "@/server/teams";
@@ -58,7 +59,7 @@ export default async function PlaySheetPage({ searchParams, params }: PageProps<
           , then build the sheet.
         </p>
       ) : (
-        <SheetBuilder teamId={teamId} planId={plan.id} canPrint={access.can("playbook.print")} canEdit={access.can("playbook.edit")} initial={sheet} plays={plays} />
+        <SheetBuilder teamId={teamId} planId={plan.id} canPrint={access.can("playbook.print")} canEdit={access.can("playbook.edit")} initial={sheet} plays={plays} layout={(await getCallSystem(teamId))?.sheet ?? null} />
       )}
     </div>
   );

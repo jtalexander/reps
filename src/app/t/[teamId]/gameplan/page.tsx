@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { lookLabel } from "@/domain/matchups";
-import { sheetOrder } from "@/domain/play-sheet";
+import { planSheet, sheetOrder } from "@/domain/play-sheet";
 import { getPlan, installNameFor, listPlans, planPlays, planSuggestions } from "@/server/game-plans";
 import { conceptsForTeam } from "@/server/plays";
 import { playbookPlays } from "@/server/playbook";
@@ -34,7 +34,7 @@ export default async function GamePlans({ params, searchParams }: PageProps<"/t/
         <PlanEditor
           teamId={teamId}
           canPrint={canPrint}
-          plan={{ id: plan.id, opponent: plan.opponent, gameDate: plan.gameDate, theyShow: plan.theyShow, theyRun: plan.theyRun, notes: plan.notes, playIds: plan.playIds, sentAt: plan.sentAt?.toISOString() ?? null, sheetSections: plan.sheet.sections.length, onSheet: sheetOrder(plan.sheet).length }}
+          plan={{ id: plan.id, opponent: plan.opponent, gameDate: plan.gameDate, theyShow: plan.theyShow, theyRun: plan.theyRun, notes: plan.notes, playIds: plan.playIds, sentAt: plan.sentAt?.toISOString() ?? null, sheetSections: plan.sheet.sections.length, onSheet: sheetOrder(planSheet(plan.sheet, plan.playIds, all)).length }}
           installName={installNameFor(plan)}
           labels={labels}
           suggestions={sugg}

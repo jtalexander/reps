@@ -11,7 +11,7 @@ import { candidates, isCorrect, questionsFor, typesForPositions, type QuizContex
 import { buildQuiz, nextState } from "@/domain/srs";
 import { EMPTY_TERMS } from "@/domain/terms";
 import { toPlayData, type Extracted } from "@/domain/extraction";
-import { addPlay, addSection, buildSheet, cleanSheet, movePlay, moveSection, offSheet, removePlay, removeSection, renameSection, sheetOrder } from "@/domain/play-sheet";
+import { addPlay, addSection, buildSheet, cleanSheet, dropRule, fitsRule, movePlay, moveSection, offSheet, removePlay, removeSection, renameSection, resolveSheet, ruleText, sheetFromTemplate, sheetOrder } from "@/domain/play-sheet";
 import { JET, SMASH, ZONE, ZONE_READ, SAMPLE_PLAYS } from "../fixtures/sample-plays";
 
 const ctx = (positions: string[], level: QuizContext["level"] = "middle_school"): QuizContext => ({ terms: EMPTY_TERMS, level, positions, allowFlip: false });
@@ -316,5 +316,53 @@ describe("the game-day play sheet", () => {
     expect(clean.sections[0]!.id).not.toBe(clean.sections[1]!.id);
     expect(offSheet(clean, ["a", "b", "c"])).toEqual(["c"]);
     expect(cleanSheet(null, ["a"])).toEqual({ sections: [] });
+  });
+});
+
+describe("play sheet sections that fill themselves", () => {
+  const v = (value: string, label = value) => [{ value, label }];
+  const U = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const plays = [
+    { id: U(1), facets: { formation: v("TRIPS"), type: v("pass", "Pass") } },
+    { id: U(2), facets: { formation: v("ACE"), type: v("run", "Run") } },
+    { id: U(3), facets: { formation: v("TRIPS"), type: v("run", "Run") } },
+    { id: U(4), facets: { formation: v("ACE"), type: v("pass", "Pass") } },
+  ];
+
+  it("a rule is every tag listed, any of its values", () => {
+    expect(fitsRule(plays[0]!.facets, { formation: ["TRIPS", "BUNCH"], type: ["pass"] })).toBe(true);
+    expect(fitsRule(plays[2]!.facets, { formation: ["TRIPS"], type: ["pass"] })).toBe(false);
+    expect(fitsRule(plays[0]!.facets, {})).toBe(false);
+    expect(ruleText({ formation: ["TRIPS", "BUNCH"], type: ["pass"] }, { type: { pass: "Pass" } })).toBe("Formation: TRIPS or BUNCH · Play type: Pass");
+  });
+
+  it("holds the plays that fit, in the coach's order first, less the ones he took out", () => {
+    let sheet = sheetFromTemplate([{ name: "Runs", rule: { type: ["run"] } }, { name: "Red zone" }]);
+    expect(resolveSheet(sheet, plays).sections.map((s) => s.playIds)).toEqual([[U(2), U(3)], []]);
+    // he moves one up: the order becomes his, and a run added to the plan later still lands at the end
+    sheet = movePlay(sheet, "s1", U(3), -1, resolveSheet(sheet, plays).sections[0]!.playIds);
+    expect(sheet.sections[0]!.playIds).toEqual([U(3), U(2)]);
+    const more = [...plays, { id: U(5), facets: { type: v("run", "Run") } }];
+    expect(resolveSheet(sheet, more).sections[0]!.playIds).toEqual([U(3), U(2), U(5)]);
+    // he takes one out: the rule doesn't put it back, until he adds it himself
+    sheet = removePlay(sheet, "s1", U(2));
+    expect(resolveSheet(sheet, more).sections[0]!.playIds).toEqual([U(3), U(5)]);
+    sheet = addPlay(sheet, "s1", U(2));
+    expect(resolveSheet(sheet, more).sections[0]!.playIds).toEqual([U(3), U(2), U(5)]);
+    // a play he put there by hand stays though it doesn't fit; one no longer in the plan is not shown
+    sheet = addPlay(sheet, "s1", U(1));
+    expect(resolveSheet(sheet, plays.slice(0, 2)).sections[0]!.playIds).toEqual([U(2), U(1)]);
+    // the rule survives a clean, and stopping it keeps what the section shows
+    expect(cleanSheet(sheet, [U(1), U(2), U(3)]).sections[0]!.rule).toEqual({ type: ["run"] });
+    const stopped = dropRule(sheet, "s1", [U(3), U(2)]);
+    expect(stopped.sections[0]).toEqual({ id: "s1", name: "Runs", playIds: [U(3), U(2)] });
+    expect(resolveSheet(stopped, more).sections[0]!.playIds).toEqual([U(3), U(2)]);
+  });
+
+  it("a sheet laid out from a grouping keeps each group's rule", () => {
+    const sheet = buildSheet(plays, "formation", "Other formations");
+    expect(sheet.sections.map((s) => s.rule)).toEqual([{ formation: ["ACE"] }, { formation: ["TRIPS"] }]);
+    const later = [...plays, { id: U(6), facets: { formation: v("ACE") } }];
+    expect(resolveSheet(sheet, later).sections[0]!.playIds).toEqual([U(2), U(4), U(6)]);
   });
 });

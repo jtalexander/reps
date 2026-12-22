@@ -25,6 +25,7 @@ import {
 import type { Box } from "@/ingest/boxes";
 import type { Concept } from "@/domain/concepts";
 import type { PlayData } from "@/domain/play";
+import type { CallSystem } from "@/domain/call-system";
 import type { CallTags } from "@/domain/call-tags";
 import type { PlaySheet } from "@/domain/play-sheet";
 import type { GoodVs } from "@/domain/matchups";
@@ -156,6 +157,8 @@ export const teams = pgTable("teams", {
   formations: jsonb().$type<TeamFormation[]>().notNull().default(sql`'[]'::jsonb`),
   /** wristband inserts: each play's number and the band's size (domain/wristband.ts) */
   wristband: jsonb().$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  /** how the coach described his calls, play sheet and band, and the sheet layout set up from it (domain/call-system.ts) */
+  callSystem: jsonb().$type<CallSystem>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

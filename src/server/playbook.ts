@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { db, type Db } from "@/db";
 import { teams } from "@/db/schema";
 import { callSide } from "@/domain/blocking";
+import type { CallExtras } from "@/domain/calling";
 import { directionLabel, fieldLabel, yardsLabel } from "@/domain/call-tags";
 import { personnelOf, type FacetValue, type PlayFacets } from "@/domain/facets";
 import { lookLabel } from "@/domain/matchups";
@@ -93,4 +94,16 @@ export async function deleteView(teamId: string, id: string, database: Db = db):
   const next = (await playbookViews(teamId, database)).filter((v) => v.id !== id);
   await database.update(teams).set({ playbookViews: next }).where(eq(teams.id, teamId));
   return next;
+}
+
+/** The strength, motion and concept words a call recipe can say for a play: the team's own words where it has them. */
+export function callExtras(r: Pick<PlaybookPlay, "data" | "facets">): CallExtras {
+  const strength = r.data.formation.strength;
+  const concept = r.facets.concept?.[0]?.label ?? null;
+  return {
+    strength: strength === "left" || strength === "right" ? strength : null,
+    motion: r.facets.shift?.[0]?.label ?? r.facets.motion?.[0]?.label ?? null,
+    // "DRAGON (Smash)" is the team's word with Reps' name after it: the team's word is what's said
+    concept: concept ? concept.replace(/\s*\(.*\)\s*$/, "") : null,
+  };
 }

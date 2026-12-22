@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { PlaySvg } from "@/components/play-svg";
-import { callKey, CARD_LETTERS, cardNumbers, explainCall, gridCell, saidText, sayCall, signalKey } from "@/domain/calling";
+import { type CallExtras, callKey, CARD_LETTERS, cardNumbers, explainCall, gridCell, saidText, sayCall, signalKey } from "@/domain/calling";
 import type { PlayData } from "@/domain/play";
 import type { RouteTree } from "@/domain/route-tree";
 import type { Terms } from "@/domain/terms";
@@ -21,7 +21,7 @@ import {
   wristbandTeamAction,
 } from "../../actions";
 
-export type BandCall = { id: string; name: string; data: PlayData; formation: string; play: string };
+export type BandCall = { id: string; name: string; data: PlayData; formation: string; play: string; extras?: CallExtras };
 type View = "qb" | "players" | "sheet" | "calling" | "signals";
 /** One line on the band: a play, or a concept (every play with that play part) */
 type Entry = { key: string; n: string; label: string; name: string; data: PlayData; plays: BandCall[]; group: string | null };
@@ -311,7 +311,7 @@ export function WristbandBuilder(props: {
       const e = pool[Math.floor(rand() * pool.length)]!;
       const call = e.plays[Math.floor(rand() * e.plays.length)]!;
       const letter = band.style === "cards" ? CARD_LETTERS[Math.floor(rand() * band.cards)]! : "A";
-      const parts = sayCall({ formation: call.formation, play: call.play, number: e.n || null, label: e.label }, band, rand, { allNumbers, card: letter });
+      const parts = sayCall({ formation: call.formation, play: call.play, number: e.n || null, label: e.label, ...call.extras }, band, rand, { allNumbers, card: letter });
       if (parts) out.push({ said: (band.style === "cards" ? `[card ${letter}] ` : "") + saidText(parts), why: explainCall(parts), name: call.name });
     }
     return out;
