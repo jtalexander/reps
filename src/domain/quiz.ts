@@ -7,7 +7,7 @@
  * from a seeded generator so a quiz can be rebuilt for grading.
  */
 import { frontOk, resolveBlocking, ROLE_LABEL, ruleWhy } from "./blocking";
-import { callKey, CARD_LETTERS, explainCall, saidText, sayCall, signalKey, splitCall, type SaidPart } from "./calling";
+import { type CallExtras, callKey, CARD_LETTERS, explainCall, saidText, sayCall, signalKey, splitCall, type SaidPart } from "./calling";
 import type { Band } from "./wristband";
 import { COVERAGE_LABEL, COVERAGE_TELL, REACTIONS, READ_KEY_BY_KEY } from "./defense";
 import { defJobText, ZONE_LABEL } from "./defense-play";
@@ -72,6 +72,8 @@ export interface QuizPlay {
   qbReady: boolean;
   /** what the coach says it's good against (kept tags only) */
   goodVs?: string[];
+  /** the strength, motion and concept words of its call, when the team's call recipe says them */
+  call?: CallExtras;
 }
 
 export interface Choice {
@@ -638,7 +640,7 @@ function saidFor(play: QuizPlay, ctx: QuizContext, rand: () => number): { parts:
   if (t.band.off.includes(key)) return null;
   const number = t.numbers[key] ?? null;
   const card = t.band.style === "cards" ? CARD_LETTERS[Math.floor(rand() * t.band.cards)]! : null;
-  const parts = sayCall({ formation: sp.formation, play: sp.play, number, label: t.labels[key] }, t.band, rand, { allNumbers: Object.values(t.numbers), card: card ?? undefined });
+  const parts = sayCall({ formation: sp.formation, play: sp.play, number, label: t.labels[key], ...play.call }, t.band, rand, { allNumbers: Object.values(t.numbers), card: card ?? undefined });
   return parts ? { parts, card } : null;
 }
 

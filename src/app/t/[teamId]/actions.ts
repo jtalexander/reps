@@ -24,7 +24,7 @@ import { keepSuggestedLooks, playLooks, setPlayLook, type PlayLooks } from "@/se
 import { copyBlocking, resetScheme, saveFronts, saveScheme } from "@/server/blocking";
 import { assignSchemes } from "@/teach/assign-schemes";
 import { deleteView, saveView, type PlaybookView } from "@/server/playbook";
-import { deleteFormation, saveFormation } from "@/server/formations";
+import { deleteFormation, saveFormation, setPlayKind } from "@/server/formations";
 import type { TeamFormation } from "@/domain/formations";
 import { teamsForUser } from "@/server/teams";
 import type { TeamScheme } from "@/domain/blocking";
@@ -667,6 +667,20 @@ export async function saveFormationsFromPlaysAction(teamId: string, playIds: str
     }
     revalidatePath(`/t/${teamId}/plays/formations`);
     return { ok: true, saved };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** The coach says what a drawing is: a formation (out of the plays, on the Formations page) or a play. */
+export async function setPlayKindAction(teamId: string, playId: string, kind: "play" | "formation"): Promise<Result<object>> {
+  try {
+    await requireEditor(teamId, "setPlayKindAction");
+    if (!PLAY_ID.test(String(playId))) throw new Error("That play wasn't found.");
+    await setPlayKind(teamId, playId, kind);
+    revalidatePath(`/t/${teamId}/plays`);
+    revalidatePath(`/t/${teamId}/plays/formations`);
+    return { ok: true };
   } catch (err) {
     return fail(err);
   }

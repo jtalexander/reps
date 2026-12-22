@@ -18,7 +18,14 @@ const word = z.string().trim().min(1).max(20);
  * How plays are called with a band: what's said for the formation and the
  * play, dummy words, a live rule, and the coach's signals.
  */
+/** The parts a call can be made of, said in the order the team's recipe lists them. */
+export const CALL_PARTS = ["formation", "strength", "motion", "play", "concept"] as const;
+export type CallPart = (typeof CALL_PARTS)[number];
+export const CALL_PART_LABEL: Record<CallPart, string> = { formation: "Formation", strength: "Strength (left or right)", motion: "Motion", play: "The play (its number or word)", concept: "Concept" };
+
 export const CallingSchema = z.object({
+  /** the call's parts in the order they're said; empty means the formation (when said) then the play */
+  recipe: z.array(z.enum(CALL_PARTS)).max(8).default([]),
   /** the formation: its name, a code word, or not said (the number covers it) */
   formation: z.enum(["name", "code", "none"]).default("name"),
   /** the play: its band number, or its word (concept systems) */

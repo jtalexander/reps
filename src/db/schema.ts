@@ -25,6 +25,9 @@ import {
 import type { Box } from "@/ingest/boxes";
 import type { Concept } from "@/domain/concepts";
 import type { PlayData } from "@/domain/play";
+import type { CallSystem } from "@/domain/call-system";
+import type { CallTags } from "@/domain/call-tags";
+import type { PlaySheet } from "@/domain/play-sheet";
 import type { GoodVs } from "@/domain/matchups";
 import type { Naming } from "@/domain/naming";
 import type { Terms } from "@/domain/terms";
@@ -154,6 +157,8 @@ export const teams = pgTable("teams", {
   formations: jsonb().$type<TeamFormation[]>().notNull().default(sql`'[]'::jsonb`),
   /** wristband inserts: each play's number and the band's size (domain/wristband.ts) */
   wristband: jsonb().$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  /** how the coach described his calls, play sheet and band, and the sheet layout set up from it (domain/call-system.ts) */
+  callSystem: jsonb().$type<CallSystem>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -283,10 +288,14 @@ export const plays = pgTable(
     qbReady: boolean().notNull().default(false),
     /** picked one by one for this week's install (topics can be in the install too) */
     inInstall: boolean().notNull().default(false),
+    /** a play, or a formation drawing (a lineup with no jobs): formations stay out of play lists and sit on the Formations page */
+    kind: text().$type<"play" | "formation">().notNull().default("play"),
     /** an offensive play or a defensive call */
     side: text().$type<"offense" | "defense">().notNull().default("offense"),
     /** what it's good against: tags the coach kept or added, and Reps' suggestions he dropped */
     goodVs: jsonb().$type<GoodVs>().notNull().default({ yes: [], no: [] }),
+    /** the coach's own sorting tags for installs and call sheets: yards expected, boundary or field, direction */
+    callTags: jsonb().$type<CallTags>().notNull().default({}),
     approvedAt: timestamp({ withTimezone: true }),
     approvedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     sort: integer().notNull().default(0),
@@ -352,6 +361,8 @@ export const gamePlans = pgTable(
     notes: text().notNull().default(""),
     /** our plays and calls in the plan, in order */
     playIds: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** the game-day play sheet: the coach's sections, each an ordered list of the plan's plays */
+    sheet: jsonb().$type<PlaySheet>().notNull().default({ sections: [] }),
     sentAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

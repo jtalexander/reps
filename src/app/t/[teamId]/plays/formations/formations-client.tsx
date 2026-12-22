@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PlaySvg } from "@/components/play-svg";
 import { emptyPlay, type Player } from "@/domain/play";
 import { safeCall } from "@/lib/safe-call";
-import { deleteFormationAction, saveFormationsFromPlaysAction } from "../../actions";
+import { deleteFormationAction, saveFormationsFromPlaysAction, setPlayKindAction } from "../../actions";
 
 const field = (name: string, players: Player[]) => ({ ...emptyPlay(name), players });
 
@@ -68,6 +68,20 @@ export function FromPlaybook({ teamId, rows }: { teamId: string; rows: Array<{ i
     setMsg(`Saved ${r.saved} formation${r.saved === 1 ? "" : "s"}.`);
     router.refresh();
   };
+  // Reps called it a formation and the coach says it's a play: back into the plays
+  const itsAPlay = async (id: string, name: string) => {
+    setBusy(true);
+    const r = await safeCall(() => setPlayKindAction(teamId, id, "play"), "Moving it to your plays");
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error);
+    setSel((s) => {
+      const n = new Set(s);
+      n.delete(id);
+      return n;
+    });
+    setMsg(`${name} is back in your plays.`);
+    router.refresh();
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -83,8 +97,8 @@ export function FromPlaybook({ teamId, rows }: { teamId: string; rows: Array<{ i
       </div>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {rows.map((r) => (
-          <li key={r.id}>
-            <label className={`card flex h-full cursor-pointer flex-col gap-2 p-2 ${sel.has(r.id) ? "border-brand bg-brand/10" : ""}`}>
+          <li key={r.id} className="flex flex-col gap-1">
+            <label className={`card flex flex-1 cursor-pointer flex-col gap-2 p-2 ${sel.has(r.id) ? "border-brand bg-brand/10" : ""}`}>
               <PlaySvg data={field(r.name, r.players)} fit compact className="pointer-events-none block w-full border border-line" />
               <span className="flex items-center gap-2 px-1 text-sm font-semibold">
                 <input
@@ -103,6 +117,14 @@ export function FromPlaybook({ teamId, rows }: { teamId: string; rows: Array<{ i
                 {r.name}
               </span>
             </label>
+            <span className="flex justify-between gap-2 px-1 text-xs text-muted">
+              <Link href={`/t/${teamId}/plays/${r.id}`} className="underline">
+                Open
+              </Link>
+              <button className="underline" disabled={busy} onClick={() => itsAPlay(r.id, r.name)}>
+                It&apos;s a play
+              </button>
+            </span>
           </li>
         ))}
       </ul>

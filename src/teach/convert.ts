@@ -10,6 +10,7 @@ import { assignSchemes } from "./assign-schemes";
 import { plays, uploadPages, uploads } from "@/db/schema";
 import { teachPages } from "@/db/teach-schema";
 import { toPlayData, type Extracted } from "@/domain/extraction";
+import { isFormationDrawing } from "@/domain/formations";
 import { isDefense, PlayDataSchema, renameLinemen, UNKNOWN, type PlayData, type Player } from "@/domain/play";
 import { media } from "@/media/store";
 import { readDefDrawing, readDrawing, type DefDrawing, type Drawing } from "./ai";
@@ -218,6 +219,8 @@ export async function saveDrawing(teamId: string, key: string, input: DrawingInp
       name: drawing.label,
       playType: data?.play_type ?? UNKNOWN,
       side: data && isDefense(data) ? "defense" : "offense",
+      // the reader says what the drawing is: a formation goes to the Formations page, not the plays
+      kind: data && !("defenders" in d) && isFormationDrawing(data, d.kind === "formation") ? "formation" : "play",
       data,
       aiRaw: { drawingKey: key, topicId: drawing.topicId, drawing: d },
       extraction: data ? "done" : "not_a_play",

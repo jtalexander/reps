@@ -63,6 +63,21 @@ describe("game plans", () => {
     p = await g.addToPlan(team.id, plan.id, mesh!.id, db);
     expect((await g.planPlays(team.id, p, db)).map((x) => x.name)).toEqual(["SPREAD RIGHT, SMASH", "4-3, COVER 3", "SPREAD RIGHT, MESH"]);
 
+    // the play sheet: only the plan's plays get on it, and a play taken out of the plan leaves it
+    expect(p.sheet).toEqual({ sections: [] });
+    p = await g.updatePlan(team.id, plan.id, { sheet: { sections: [{ id: "s1", name: "Openers", playIds: [mesh!.id, smash!.id, mesh!.id, old!.id, theirs!.id] }, { id: "s1", name: "Red zone", playIds: [smash!.id] }] } }, db);
+    expect(p.sheet.sections.map((x) => [x.name, x.playIds])).toEqual([
+      ["Openers", [mesh!.id, smash!.id]],
+      ["Red zone", [smash!.id]],
+    ]);
+    expect(new Set(p.sheet.sections.map((x) => x.id)).size).toBe(2);
+    await expect(g.updatePlan(other.id, plan.id, { sheet: { sections: [] } }, db)).rejects.toThrow();
+    await expect(g.updatePlan(team.id, plan.id, { sheet: { sections: [{ id: "s1", name: "", playIds: [] }] } }, db)).rejects.toThrow();
+    p = await g.updatePlan(team.id, plan.id, { playIds: [smash!.id, cover3!.id] }, db);
+    expect(p.sheet.sections.map((x) => x.playIds)).toEqual([[smash!.id], [smash!.id]]);
+    p = await g.updatePlan(team.id, plan.id, { playIds: [smash!.id, cover3!.id, mesh!.id], notes: "x" }, db);
+    expect(p.sheet.sections).toHaveLength(2);
+
     // sent: exactly the plan's plays are this week's install, under the plan's name
     expect(await g.sendPlan(team.id, plan.id, db)).toEqual({ plays: 3, name: "Nov 27: vs Eagles" });
     const picked = await db.select({ name: plays.name }).from(plays).where(and(eq(plays.teamId, team.id), eq(plays.inInstall, true)));

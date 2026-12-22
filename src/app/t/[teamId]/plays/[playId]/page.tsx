@@ -16,6 +16,7 @@ import { DefenseReview } from "./defense-review";
 import { GoodVs } from "./good-vs";
 import { BlockingView } from "./blocking-view";
 import { getBlocking } from "@/server/blocking";
+import { KindSwitch } from "./kind-switch";
 import { PlayReview } from "./play-review";
 
 export const metadata = { title: "Review play" };
@@ -28,7 +29,8 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
   const siblings = await db
     .select({ id: plays.id, status: plays.status })
     .from(plays)
-    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)))
+    // next and "3 of 40" stay among plays (or among formation drawings)
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, play.kind)))
     .orderBy(asc(plays.sourcePage), asc(plays.boxIndex), asc(plays.createdAt));
   const idx = siblings.findIndex((s) => s.id === playId);
   const nextNeeding = [...siblings.slice(idx + 1), ...siblings.slice(0, idx)].find((s) => s.status !== "approved");
@@ -62,7 +64,8 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
 
   const looks = await playLooks(teamId, playId);
   const goodVs = looks && <GoodVs teamId={teamId} playId={playId} initial={looks} />;
-  const media = <AttachedMedia teamId={teamId} target={{ kind: "play", id: playId, name: play.name }} canEdit={(await getAccess(teamId)).can("playbook.edit")} />;
+  const canEdit = (await getAccess(teamId)).can("playbook.edit");
+  const media = <AttachedMedia teamId={teamId} target={{ kind: "play", id: playId, name: play.name }} canEdit={canEdit} />;
   if (isDefense(play.data))
     return (
       <div className="flex flex-col gap-4">
@@ -74,6 +77,7 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
 
   return (
     <div className="flex flex-col gap-4">
+    {play.kind === "formation" && <KindSwitch teamId={teamId} playId={playId} kind="formation" />}
     <PlayReview
       teamId={teamId}
       playId={playId}
@@ -92,6 +96,7 @@ export default async function PlayPage({ params }: PageProps<"/t/[teamId]/plays/
     {play.data.blocking && <BlockingView teamId={teamId} playId={playId} data={play.data} fronts={(await getBlocking(teamId)).fronts} />}
     {media}
     {goodVs}
+    {play.kind === "play" && canEdit && <KindSwitch teamId={teamId} playId={playId} kind="play" />}
     </div>
   );
 }

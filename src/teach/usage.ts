@@ -138,4 +138,5 @@ export const STEP_LABEL: Record<string, string> = {
   ask: "Answering players' questions",
   drawing: "Turning drawings into plays",
   naming: "Drafting naming rules",
+  calling: "Setting up calls and the play sheet",
 };

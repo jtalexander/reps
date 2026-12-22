@@ -1,0 +1,1 @@
+ALTER TABLE "game_plans" ADD COLUMN "sheet" jsonb DEFAULT '{"sections":[]}'::jsonb NOT NULL;

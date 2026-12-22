@@ -11,7 +11,9 @@ import { renderPages } from "@/server/ingest";
 import { dispatchJob } from "@/teach/dispatch";
 import { WORKERS, dispatchWorkers, startPlaybookRun, stopPlaybookRun } from "@/teach/playbook-run";
 import { requireEditor } from "@/shared/access/server";
+import type { CallTagsPatch } from "@/domain/call-tags";
 import type { Naming } from "@/domain/naming";
+import { setCallTags } from "@/server/plays";
 import { saveNaming } from "@/teach/naming";
 import { copyFromTeam } from "@/teach/reuse";
 import { aiBlockedReason } from "@/teach/usage";
@@ -332,6 +334,19 @@ export async function setPlaysInstallAction(teamId: string, ids: string[], on: b
     return { ok: true, n };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/** Tag ticked plays with what the coach sorts by: yards expected, boundary or field, direction. */
+export async function setCallTagsAction(teamId: string, ids: string[], patch: CallTagsPatch): Promise<R<{ n: number }>> {
+  try {
+    await requireEditor(teamId, "setCallTagsAction");
+    const n = await setCallTags(teamId, Array.isArray(ids) ? ids.map(String) : [], patch);
+    revalidatePath(`/t/${teamId}/install`);
+    revalidatePath(`/t/${teamId}/plays`);
+    return { ok: true, n };
+  } catch (err) {
+    return fail(err);
   }
 }
 

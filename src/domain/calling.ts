@@ -4,7 +4,14 @@
  * and dummy words that mean nothing. Kept apart from wristband.ts so the
  * quizzes can use it (type-only imports from there).
  */
-import type { Band, Calling, Wristband } from "./wristband";
+import type { Band, Calling, CallPart, Wristband } from "./wristband";
+
+/** What a recipe can say about a play beyond its formation and its number or word. */
+export interface CallExtras {
+  strength?: string | null;
+  motion?: string | null;
+  concept?: string | null;
+}
 
 /** The formation part and the play part of a call, "SPREAD RIGHT, SMASH" -> SPREAD RIGHT / SMASH. */
 export function splitCall(name: string, formationHint?: string | null): { formation: string; play: string } {
@@ -85,7 +92,7 @@ export function cardNumbers(band: Pick<Band, "id" | "cards" | "cardSeed">, all: 
 export interface SaidPart {
   text: string;
   /** what it means to the players: "formation", "play", "dummy", "dead", "live" */
-  kind: "formation" | "play" | "dummy" | "dead" | "live" | "card";
+  kind: "formation" | "play" | "dummy" | "dead" | "live" | "card" | "extra";
   means: string;
 }
 
@@ -96,7 +103,7 @@ const pick = <T,>(a: readonly T[], rand: () => number): T | undefined => (a.leng
  * `number` is the band number; `word` the play's word (its play part or band name).
  */
 export function sayCall(
-  call: { formation: string; play: string; number: string | null; label?: string },
+  call: { formation: string; play: string; number: string | null; label?: string } & CallExtras,
   band: Pick<Band, "style" | "gridRows" | "gridCols" | "id" | "cards" | "cardSeed" | "calling">,
   rand: () => number,
   opts: { allNumbers?: string[]; card?: string } = {},
@@ -104,15 +111,19 @@ export function sayCall(
   const c: Calling = band.calling;
   const parts: SaidPart[] = [];
   const what = call.label || call.play;
-  if (c.formation !== "none" && call.formation) {
+  const sayFormation = (always: boolean) => {
+    if ((!always && c.formation === "none") || !call.formation) return;
     const codes = c.codeWords[call.formation] ?? [];
     const text = c.formation === "code" && codes.length ? pick(codes, rand)! : call.formation;
     parts.push({ text: text.toUpperCase(), kind: "formation", means: text.toUpperCase() === call.formation ? "the formation" : `${call.formation} (the formation)` });
-  }
-  if (c.play === "word") {
-    parts.push({ text: call.play, kind: "play", means: "the play" });
-  } else {
-    if (!call.number) return null;
+  };
+  /** false when the play can't be said (no number yet, or off the grid) */
+  const sayPlay = (): boolean => {
+    if (c.play === "word") {
+      parts.push({ text: call.play, kind: "play", means: "the play" });
+      return true;
+    }
+    if (!call.number) return false;
     let num = call.number;
     if (band.style === "cards") {
       const letter = opts.card ?? "A";
@@ -122,7 +133,7 @@ export function sayCall(
     }
     if (band.style === "grid") {
       const cell = gridCell(call.number, band);
-      if (!cell) return null;
+      if (!cell) return false;
       parts.push({ text: `${cell.row} ${cell.col}`, kind: "play", means: `row ${cell.row}, column ${cell.col}: ${what}` });
     } else {
       if (c.live.length) {
@@ -134,6 +145,23 @@ export function sayCall(
       }
       parts.push({ text: num, kind: "play", means: `${what} on ${band.style === "cards" ? `card ${opts.card ?? "A"}` : "the band"}` });
     }
+    return true;
+  };
+  const extra = (text: string | null | undefined, means: string) => {
+    if (text) parts.push({ text: text.toUpperCase(), kind: "extra", means });
+  };
+  // the team's recipe: its parts in its order; a part the play doesn't have is not said
+  const recipe: CallPart[] = c.recipe.length ? c.recipe : ["formation", "play"];
+  for (const part of recipe) {
+    if (part === "formation") sayFormation(c.recipe.length > 0);
+    else if (part === "play") {
+      if (!sayPlay()) return null;
+    } else if (part === "strength") {
+      // not said twice: "TRIPS RIGHT" already names the side
+      if (!/\b(right|left|rt|lt)\b/i.test(call.formation)) extra(call.strength, "the strong side");
+    }
+    else if (part === "motion") extra(call.motion, "the motion");
+    else extra(call.concept, "the concept");
   }
   // a dummy word never repeats a word that means something (a grid row, a live or dead word, a code word)
   const used = new Set([...parts.flatMap((p) => p.text.split(" ")), ...(band.style === "grid" ? band.gridRows : []), ...c.live, ...c.dead, ...Object.values(c.codeWords).flat()].map((x) => x.toUpperCase()));

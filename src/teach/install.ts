@@ -9,6 +9,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { plays } from "@/db/schema";
+import type { CallTags } from "@/domain/call-tags";
 import { conceptByName, type Concept } from "@/domain/concepts";
 import type { Naming } from "@/domain/naming";
 import { isDefense, MOTION_TYPES, type PlayData } from "@/domain/play";
@@ -104,14 +105,16 @@ export interface InstallPlay {
   data: PlayData;
   /** what the coach tagged it good against */
   goodVs: string[];
+  /** the coach's sorting tags: yards expected, boundary or field, direction */
+  callTags: CallTags;
 }
 
-/** Every play with a drawing Reps can show (converted or drawn), with its tags and install state. */
+/** Every play with a drawing Reps can show (converted or drawn), with its tags and install state. Formation drawings aren't plays. */
 export async function installPlays(teamId: string, database: Db = db): Promise<InstallPlay[]> {
   const rows = await database
     .select()
     .from(plays)
-    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false)))
+    .where(and(eq(plays.teamId, teamId), eq(plays.archived, false), eq(plays.kind, "play")))
     .orderBy(asc(plays.sourcePage), asc(plays.boxIndex), asc(plays.name));
   const { naming } = await getNaming(teamId, database);
   const concepts = await conceptsForTeam(teamId, database);
@@ -134,6 +137,7 @@ export async function installPlays(teamId: string, database: Db = db): Promise<I
         tags: playTags(label, r.data!, naming, concepts),
         data: r.data!,
         goodVs: r.goodVs?.yes ?? [],
+        callTags: r.callTags ?? {},
       };
     });
 }

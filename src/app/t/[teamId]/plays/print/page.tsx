@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BLOCK_FRONTS, frontOk } from "@/domain/blocking";
 import { FRONTS, type Front } from "@/domain/defense";
 import { filterFrom, filterQuery, fits } from "@/domain/facets";
+import { planSheet } from "@/domain/play-sheet";
 import { lookLabel } from "@/domain/matchups";
 import { COVERAGES, type Coverage, type PlayData } from "@/domain/play";
 import { getPlan, installNameFor, planPlays } from "@/server/game-plans";
@@ -71,7 +72,9 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
   const numbered = list.map((p, i) => ({ ...p, n: banded ? band.numbers[p.id]! : String(i + 1) }));
 
   const per = [1, 2, 4, 6].includes(Number(sp.per)) ? Number(sp.per) : 4;
-  const group = sp.group === "formation" || sp.group === "none" ? sp.group : "type";
+  // a plan with a play sheet prints in the sheet's sections unless the coach picks another grouping
+  const sheetSections = (plan ? planSheet(plan.sheet, plan.playIds, await playbookPlays(teamId)).sections : []).filter((s) => s.playIds.some((id) => list.some((p) => p.id === id)));
+  const group = sp.group === "formation" || sp.group === "none" || sp.group === "type" ? sp.group : sheetSections.length ? "sheet" : "type";
   // scout look: from the plan's scouting first
   const covFromPlan = plan?.theyShow.find((k) => (COVERAGES as readonly string[]).includes(k));
   const coverage = ((COVERAGES as readonly string[]).includes(String(sp.coverage)) ? sp.coverage : (covFromPlan ?? "cover_3")) as Coverage;
@@ -124,6 +127,7 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
             <span className="text-muted">Group by:</span>
             {(
               [
+                ...(sheetSections.length ? ([["sheet", "Your play sheet"]] as const) : []),
                 ["type", "Play type"],
                 ["formation", "Formation"],
                 ["none", "Just the list"],
@@ -208,8 +212,10 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
           : p.side === "defense"
             ? "Defense"
             : (TYPE_LABEL[String(p.data.play_type)] ?? "Other");
-    const groups = new Map<string, typeof numbered>();
-    for (const p of numbered) groups.set(keyOf(p), [...(groups.get(keyOf(p)) ?? []), p]);
+    const grouped = new Map<string, typeof numbered>();
+    for (const p of numbered) grouped.set(keyOf(p), [...(grouped.get(keyOf(p)) ?? []), p]);
+    const groups: Array<[string, typeof numbered]> =
+      group === "sheet" ? sheetSections.map((s) => [s.name, s.playIds.flatMap((id) => numbered.filter((p) => p.id === id))]) : [...grouped.entries()];
     body = (
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-ink pb-1">
@@ -222,8 +228,8 @@ export default async function Print({ params, searchParams }: PageProps<"/t/[tea
           )}
         </div>
         <div className="columns-2 gap-4 text-sm">
-          {[...groups.entries()].map(([g, ps]) => (
-            <div key={g} className="print-avoid mb-3 break-inside-avoid">
+          {groups.map(([g, ps], gi) => (
+            <div key={`${gi}:${g}`} className="print-avoid mb-3 break-inside-avoid">
               <div className="border-b border-ink text-xs font-bold uppercase">{g}</div>
               <ul>
                 {ps.map((p) => (

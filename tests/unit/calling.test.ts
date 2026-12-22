@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BandSchema } from "@/domain/wristband";
 import { callKey, cardNumbers, explainCall, gridCell, saidText, sayCall, signalKey, splitCall } from "@/domain/calling";
 import { emptyPlay, type PlayData, type Player } from "@/domain/play";
 import { questionsFor, type QuizContext, type QuizPlay } from "@/domain/quiz";
@@ -99,5 +100,27 @@ describe("players learn the calls", () => {
     const qs2 = questionsFor("signal_id", plays[0]!, more, ctx(teach), 1);
     expect(qs2[0]!.prompt).toBe("The signal: hand on helmet. What formation?");
     expect(qs2[0]!.choices.find((c) => c.id === qs2[0]!.answer)!.label).toBe("ACE");
+  });
+});
+
+describe("a call recipe", () => {
+  const rand = () => 0.99;
+  const call = { formation: "TRIPS", play: "SMASH", number: "24", strength: "right", motion: "Jet", concept: "DRAGON" };
+  const withRecipe = (recipe: string[], calling: Record<string, unknown> = {}) => BandSchema.parse({ id: "b", name: "B", calling: { recipe, ...calling } });
+
+  it("says its parts in its order", () => {
+    expect(saidText(sayCall(call, withRecipe(["formation", "strength", "motion", "play"]), rand)!)).toBe("TRIPS RIGHT JET 24");
+    expect(saidText(sayCall(call, withRecipe(["play", "formation"]), rand)!)).toBe("24 TRIPS");
+    expect(saidText(sayCall(call, withRecipe(["formation", "concept"], { play: "word" }), rand)!)).toBe("TRIPS DRAGON");
+    // no recipe: the formation then the play, as before
+    expect(saidText(sayCall(call, withRecipe([]), rand)!)).toBe("TRIPS 24");
+  });
+
+  it("leaves out a part the play doesn't have, and never says the side twice", () => {
+    expect(saidText(sayCall({ ...call, motion: null }, withRecipe(["formation", "motion", "play"]), rand)!)).toBe("TRIPS 24");
+    expect(saidText(sayCall({ ...call, formation: "TRIPS RIGHT" }, withRecipe(["formation", "strength", "play"]), rand)!)).toBe("TRIPS RIGHT 24");
+    // a number is still needed when the recipe says the play by number
+    expect(sayCall({ ...call, number: null }, withRecipe(["formation", "play"]), rand)).toBeNull();
+    expect(explainCall(sayCall(call, withRecipe(["motion", "play"]), rand)!)).toMatch(/JET = the motion/);
   });
 });

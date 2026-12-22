@@ -61,10 +61,70 @@ describe("formations and the playbook", () => {
     const [b2] = await db.select().from(plays).where(eq(plays.id, b!.id));
     expect(b2!.data!.players.find((x) => x.id === "H")!.x).toBe(6); // a play from another formation doesn't move
 
-    // the formation drawings in a playbook can be saved in one tap
-    await db.insert(plays).values({ teamId: team.id, name: "PRO RIGHT (21 personnel)", data: { ...emptyPlay("PRO RIGHT"), players: [...OL, p("Y", 4, 0), p("X", -14, 0), p("Z", 12, -1), p("QB", 0, -1), p("F", 0, -4), p("RB", 0, -6.5)] }, playType: "unknown", status: "draft", extraction: "done" });
+    // a formation drawing in a playbook is a formation, not a play: it waits on the Formations page
+    const proData = { ...emptyPlay("PRO RIGHT"), players: [...OL, p("Y", 4, 0), p("X", -14, 0), p("Z", 12, -1), p("QB", 0, -1), p("F", 0, -4), p("RB", 0, -6.5)] };
+    const [pro] = await db.insert(plays).values({ teamId: team.id, name: "PRO RIGHT (21 personnel)", data: proData, playType: "unknown", kind: "formation", status: "draft", extraction: "done" }).returning();
     const fromBook = await f.playbookFormations(team.id, db);
     expect(fromBook.map((x) => x.name)).toEqual(["PRO RIGHT"]);
+    const pbf = await import("@/server/playbook");
+    const { listPlays, createBuiltPlay, savePlayData } = await import("@/server/plays");
+    expect((await pbf.playbookPlays(team.id, db)).some((x) => x.name.startsWith("PRO RIGHT"))).toBe(false);
+    expect((await listPlays(team.id, db)).some((x) => x.id === pro!.id)).toBe(false);
+    expect((await f.formationUse(team.id, db))["PRO RIGHT"]).toBeUndefined(); // a formation drawing isn't a play drawn from itself
+
+    // drawn in the builder with no jobs and no play type: a formation too; with a job, a play
+    const drawnId = await createBuiltPlay(team.id, { ...proData, name: "ACE" }, db);
+    const [drawn] = await db.select().from(plays).where(eq(plays.id, drawnId));
+    expect(drawn!.kind).toBe("formation");
+    const withJob = { ...proData, name: "ACE DIVE", players: proData.players.map((x) => (x.id === "F" ? { ...x, assignment_type: "carry" as const, path: [[0, 0], [0, 4]] as [number, number][] } : x)) };
+    expect((await db.select().from(plays).where(eq(plays.id, await createBuiltPlay(team.id, withJob, db))))[0]!.kind).toBe("play");
+    // giving the formation drawing a job makes it a play
+    expect((await savePlayData(team.id, drawnId, { ...withJob, name: "ACE" }, { level: "youth", database: db })).kind).toBe("play");
+
+    // the coach can overrule Reps either way, only inside his own team
+    const other2 = await createTeam(db, ownerId, "Other", "youth");
+    await expect(f.setPlayKind(other2.id, pro!.id, "play", db)).rejects.toThrow(/wasn't found/);
+    await f.setPlayKind(team.id, pro!.id, "play", db);
+    expect(await f.playbookFormations(team.id, db)).toEqual([]);
+    await f.setPlayKind(team.id, a!.id, "formation", db);
+    expect((await pbf.playbookPlays(team.id, db)).some((x) => x.id === a!.id)).toBe(false);
+    await f.setPlayKind(team.id, a!.id, "play", db);
+
+    // the migration that sorts plays already read agrees with the rule (run here, then undone)
+    const { readFileSync } = await import("node:fs");
+    const { sql } = await import("drizzle-orm");
+    const backfill = readFileSync("drizzle/0038_play_kind.sql", "utf8").split("--> statement-breakpoint")[1]!;
+    const stray = proData.players.map((x) => (x.id === "X" ? { ...x, path: [[0, 0], [0, 3]] as [number, number][] } : x));
+    const old = (name: string, more: Partial<typeof plays.$inferInsert>) => ({ teamId: team.id, name, data: { ...proData, name }, playType: "unknown", status: "draft" as const, extraction: "done" as const, ...more });
+    await db
+      .transaction(async (tx) => {
+        const made = await tx
+          .insert(plays)
+          .values([
+            old("OLD LINEUP", {}),
+            old("OLD WITH A JOB", { data: { ...proData, name: "OLD WITH A JOB", players: stray } }),
+            old("OLD READER SAID FORMATION", { data: { ...proData, name: "OLD READER SAID FORMATION", players: stray }, aiRaw: { drawingKey: "9.1", drawing: { kind: "formation" } } }),
+            old("OLD TYPED", { data: { ...proData, name: "OLD TYPED", play_type: "run" }, playType: "run" }),
+            old("OLD DEFENSE", { data: { ...proData, name: "OLD DEFENSE", side: "defense" }, side: "defense" }),
+            old("OLD UNREAD", { data: null }),
+          ])
+          .returning({ id: plays.id, name: plays.name });
+        await tx.execute(sql.raw(backfill));
+        const after = await tx.select({ name: plays.name, kind: plays.kind }).from(plays).where(eq(plays.teamId, team.id));
+        const kindOf = (n: string) => after.find((x) => x.name === n)!.kind;
+        expect(made).toHaveLength(6);
+        expect(kindOf("OLD LINEUP")).toBe("formation");
+        expect(kindOf("OLD WITH A JOB")).toBe("play");
+        expect(kindOf("OLD READER SAID FORMATION")).toBe("formation");
+        expect(kindOf("OLD TYPED")).toBe("play");
+        expect(kindOf("OLD DEFENSE")).toBe("play");
+        expect(kindOf("OLD UNREAD")).toBe("play");
+        expect(kindOf("TRIPS RIGHT, SMASH")).toBe("play");
+        throw new Error("undo");
+      })
+      .catch((e: Error) => {
+        if (e.message !== "undo") throw e;
+      });
 
     // the Playbook finds plays by their tags, and saves views
     const pb = await import("@/server/playbook");
@@ -73,6 +133,18 @@ describe("formations and the playbook", () => {
     expect(smashRow.facets.personnel?.[0]?.value).toBe("10");
     expect(smashRow.facets.direction?.[0]?.value).toBe("right");
     expect(rows.find((x) => x.name.startsWith("PRO RIGHT"))!.facets.personnel?.[0]?.value).toBe("21");
+    // the coach's sorting tags: set on his own plays only, and they become filters and groups
+    const { setCallTags } = await import("@/server/plays");
+    expect(await setCallTags(other2.id, [a!.id], { yards: "shot" }, db)).toBe(0); // another team's play: nothing
+    expect(await setCallTags(team.id, [a!.id, b!.id], { yards: "long", field: "boundary" }, db)).toBe(2);
+    expect(await setCallTags(team.id, [a!.id], { field: null, dir: "middle" }, db)).toBe(1);
+    const tagged = (await pb.playbookPlays(team.id, db)).find((x) => x.id === a!.id)!;
+    expect(tagged.facets.yards).toEqual([{ value: "long", label: "8-15 yards" }]);
+    expect(tagged.facets.field).toEqual([]);
+    expect(tagged.facets.direction).toEqual([{ value: "middle", label: "Middle" }]); // the coach's word beats the name's "RIGHT"
+    expect((await pb.playbookPlays(team.id, db)).find((x) => x.id === b!.id)!.facets.field?.[0]?.value).toBe("boundary");
+    await setCallTags(team.id, [a!.id], { dir: null }, db);
+
     const views = await pb.saveView(team.id, "Trips passes", "formation=TRIPS&type=pass", db);
     expect(views.map((v) => v.name)).toEqual(["Trips passes"]);
     expect(await pb.saveView(team.id, "trips passes", "formation=TRIPS", db)).toHaveLength(1); // same name replaces
