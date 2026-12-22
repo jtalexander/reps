@@ -11,6 +11,7 @@ import { candidates, isCorrect, questionsFor, typesForPositions, type QuizContex
 import { buildQuiz, nextState } from "@/domain/srs";
 import { EMPTY_TERMS } from "@/domain/terms";
 import { toPlayData, type Extracted } from "@/domain/extraction";
+import { addPlay, addSection, buildSheet, cleanSheet, movePlay, moveSection, offSheet, removePlay, removeSection, renameSection, sheetOrder } from "@/domain/play-sheet";
 import { JET, SMASH, ZONE, ZONE_READ, SAMPLE_PLAYS } from "../fixtures/sample-plays";
 
 const ctx = (positions: string[], level: QuizContext["level"] = "middle_school"): QuizContext => ({ terms: EMPTY_TERMS, level, positions, allowFlip: false });
@@ -260,5 +261,60 @@ describe("laying plays out in groups", () => {
     expect(patchCallTags(a, { dir: "middle" })).toEqual({ yards: "short", field: "boundary", dir: "middle" });
     expect(patchCallTags(a, { yards: null })).toEqual({ field: "boundary" });
     expect(() => patchCallTags(a, { yards: "a mile" as never })).toThrow();
+  });
+});
+
+describe("the game-day play sheet", () => {
+  const v = (value: string, label = value) => [{ value, label }];
+  const rows = [
+    { id: "a", facets: { formation: v("trips", "TRIPS"), type: v("pass", "Pass") } },
+    { id: "b", facets: { formation: v("ace", "ACE"), type: v("run", "Run") } },
+    { id: "c", facets: { formation: v("trips", "TRIPS"), type: v("run", "Run"), yards: v("short", "1-3 yards") } },
+    { id: "d", facets: {} },
+  ];
+
+  it("lays out a section per group, with every play on it", () => {
+    const sheet = buildSheet(rows, "formation", "Other formations");
+    expect(sheet.sections.map((s) => [s.name, s.playIds])).toEqual([
+      ["ACE", ["b"]],
+      ["TRIPS", ["a", "c"]],
+      ["Other formations", ["d"]],
+    ]);
+    expect(new Set(sheet.sections.map((s) => s.id)).size).toBe(3);
+    expect(offSheet(sheet, ["a", "b", "c", "d"])).toEqual([]);
+    // by a tag only some plays have: the rest are in the last section, not lost
+    expect(buildSheet(rows, "yards", "No yards tagged").sections.map((s) => s.playIds)).toEqual([["c"], ["a", "b", "d"]]);
+  });
+
+  it("is the coach's to change: his own sections, his own order", () => {
+    let sheet = buildSheet(rows, "type", "No play type");
+    sheet = addSection(sheet, "  3rd  and short ");
+    const mine = sheet.sections.at(-1)!;
+    expect(mine.name).toBe("3rd and short");
+    expect(addSection(sheet, " ")).toBe(sheet);
+    sheet = addPlay(addPlay(addPlay(sheet, mine.id, "c"), mine.id, "b"), mine.id, "c");
+    expect(sheet.sections.at(-1)!.playIds).toEqual(["c", "b"]);
+    sheet = movePlay(sheet, mine.id, "b", -1);
+    expect(sheet.sections.at(-1)!.playIds).toEqual(["b", "c"]);
+    expect(movePlay(sheet, mine.id, "b", -1).sections.at(-1)!.playIds).toEqual(["b", "c"]);
+    sheet = moveSection(moveSection(moveSection(sheet, mine.id, -1), mine.id, -1), mine.id, -1);
+    expect(sheet.sections[0]!.name).toBe("3rd and short");
+    sheet = renameSection(sheet, mine.id, "Money downs");
+    expect(renameSection(sheet, mine.id, "  ").sections[0]!.name).toBe("Money downs");
+    // the band reads the sheet top to bottom, each call once
+    expect(sheetOrder(sheet).slice(0, 2)).toEqual(["b", "c"]);
+    expect(sheetOrder(sheet).sort()).toEqual(["a", "b", "c", "d"]);
+    sheet = removePlay(sheet, mine.id, "b");
+    expect(sheet.sections[0]!.playIds).toEqual(["c"]);
+    expect(removeSection(sheet, mine.id).sections.some((s) => s.id === mine.id)).toBe(false);
+  });
+
+  it("only ever holds the plan's plays", () => {
+    const sheet = { sections: [{ id: "s1", name: "Openers", playIds: ["a", "gone", "a", "b"] }, { id: "s1", name: "Shots", playIds: ["gone"] }] };
+    const clean = cleanSheet(sheet, ["a", "b", "c"]);
+    expect(clean.sections.map((s) => s.playIds)).toEqual([["a", "b"], []]);
+    expect(clean.sections[0]!.id).not.toBe(clean.sections[1]!.id);
+    expect(offSheet(clean, ["a", "b", "c"])).toEqual(["c"]);
+    expect(cleanSheet(null, ["a"])).toEqual({ sections: [] });
   });
 });

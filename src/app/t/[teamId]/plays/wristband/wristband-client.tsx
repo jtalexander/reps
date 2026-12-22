@@ -105,7 +105,17 @@ function gridName(n: string, band: Band): string {
  * called with each, each call's number and short name, and the sheets to
  * print: QB card, player cards, call sheet, call key and signals.
  */
-export function WristbandBuilder(props: { teamId: string; title: string; calls: BandCall[]; initial: Wristband; bandId: string; terms: Terms | null; tree: RouteTree | null }) {
+export function WristbandBuilder(props: {
+  teamId: string;
+  title: string;
+  calls: BandCall[];
+  initial: Wristband;
+  bandId: string;
+  terms: Terms | null;
+  tree: RouteTree | null;
+  /** the game plan's play sheet: the call sheet is printed in its sections and order */
+  sections?: Array<{ name: string; ids: string[] }> | null;
+}) {
   const { teamId, title, calls } = props;
   const router = useRouter();
   const pathname = usePathname();
@@ -441,6 +451,12 @@ export function WristbandBuilder(props: { teamId: string; title: string; calls: 
 
   // the call sheet: same numbers, grouped, a box to tick off as it's called
   const sheetGroups = (() => {
+    if (props.sections?.length) {
+      // a call numbered by concept stands for several plays: it is listed where any of them is
+      return props.sections
+        .map((s) => [s.name, s.ids.flatMap((id) => numbered.filter((e) => e.plays.some((p) => p.id === id))).filter((e, i, a) => a.indexOf(e) === i)] as [string, Entry[]])
+        .filter(([, es]) => es.length);
+    }
     const by = band.colorBy === "none" ? "type" : band.colorBy;
     const m = new Map<string, Entry[]>();
     for (const e of numbered) {
@@ -933,14 +949,14 @@ export function WristbandBuilder(props: { teamId: string; title: string; calls: 
             </div>
             {codeLegend.length > 0 && <p className="mb-2 text-xs">Code words: {codeLegend.join(" · ")}</p>}
             <div style={{ columns: 2, columnGap: "0.3in" }}>
-              {sheetGroups.map(([g, es]) => (
-                <div key={g} className="print-avoid mb-3" style={{ breakInside: "avoid" }}>
-                  <div className="border-b border-black px-1 text-xs font-bold uppercase" style={{ background: band.colorBy === "none" ? undefined : colors.get(g) }}>
+              {sheetGroups.map(([g, es], gi) => (
+                <div key={`${gi}:${g}`} className="print-avoid mb-3" style={{ breakInside: "avoid" }}>
+                  <div className="border-b border-black px-1 text-xs font-bold uppercase" style={{ background: band.colorBy === "none" || props.sections?.length ? undefined : colors.get(g) }}>
                     {g}
                   </div>
                   <ul>
                     {es.map((e) => (
-                      <li key={e.key} className="flex gap-2 border-b border-neutral-300 py-0.5">
+                      <li key={e.key} className="flex gap-2 border-b border-neutral-300 py-0.5" style={{ background: props.sections?.length && band.colorBy !== "none" && e.group ? colors.get(e.group) : undefined }}>
                         <span className="mt-0.5 inline-block h-3 w-3 shrink-0 border border-black" aria-hidden />
                         <b className="shrink-0 text-right" style={{ minWidth: "2rem" }}>
                           {band.style === "cards" ? letters.map((l) => `${l}${shown(e, l)}`).join(" ") : shown(e)}

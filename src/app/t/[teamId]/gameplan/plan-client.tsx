@@ -44,7 +44,7 @@ export function NewPlan({ teamId }: { teamId: string }) {
 }
 
 type Suggestion = { id: string; name: string; approved: boolean; hits: string[]; tags: string[] };
-type Plan = { id: string; opponent: string; gameDate: string | null; theyShow: string[]; theyRun: string[]; notes: string; playIds: string[]; sentAt: string | null };
+type Plan = { id: string; opponent: string; gameDate: string | null; theyShow: string[]; theyRun: string[]; notes: string; playIds: string[]; sentAt: string | null; sheetSections: number; onSheet: number };
 
 export function PlanEditor(props: {
   teamId: string;
@@ -228,6 +228,19 @@ export function PlanEditor(props: {
         <h2 className="text-2xl">
           The plan · {props.inPlan.length} play{props.inPlan.length === 1 ? "" : "s"}
         </h2>
+        {props.inPlan.length > 0 && (
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-3">
+            <span className="text-sm">
+              <b>Play sheet.</b>{" "}
+              {plan.sheetSections
+                ? `${plan.sheetSections} section${plan.sheetSections === 1 ? "" : "s"}, ${plan.onSheet} of ${props.inPlan.length} plays on it. The wristband is made from it.`
+                : "Lay these plays out your way for game day: by formation, play type, down and distance, or your own sections. The wristband is made from it."}
+            </span>
+            <Link href={`/t/${teamId}/gameplan/sheet?plan=${plan.id}`} className="btn btn-outline">
+              {plan.sheetSections ? "Open the play sheet" : "Build the play sheet"}
+            </Link>
+          </div>
+        )}
         {props.inPlan.length === 0 ? (
           <p className="card p-4 text-sm text-muted">Add plays from the lists above.</p>
         ) : (

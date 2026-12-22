@@ -26,7 +26,8 @@ Rulings made while building v1 (2026-11-17). Source brief: Jeremy's "Football Pl
 ## Installs and call sheets
 
 - **The coach's sorting tags** (Jeremy, 2026-12-22): `plays.call_tags` holds what a coach knows that the drawing doesn't say: yards expected (1-3, 4-7, 8-15, 16+), boundary or field, and a direction that overrules Reps' read (the only way a play is "middle"). Only the coach sets them (`src/domain/call-tags.ts`); Reps never guesses. They are playbook facets like any other, so they filter the Playbook and group the install.
-- **Group by** (`groupPlays` in `src/domain/facets.ts`): the install lays plays out by formation, play type, good against, yards expected, boundary or field, direction, concept or personnel. A play with several values is in each group; plays with none are in a last group. The call sheet is to be built on the same groups.
+- **Group by** (`groupPlays` in `src/domain/facets.ts`): the install lays plays out by formation, play type, good against, yards expected, boundary or field, direction, concept or personnel. A play with several values is in each group; plays with none are in a last group. 
+- **The play sheet belongs to a game plan** (Jeremy, 2026-12-22): every opponent gets its own sheet (`game_plans.sheet`, rules in `src/domain/play-sheet.ts`, page `/t/[teamId]/gameplan/sheet`). A sheet is the coach's sections, each a name and an ordered list of the plan's plays; Reps can lay it out from any grouping to start, and the coach renames, reorders and adds his own (openers, 3rd and short). A play may be in several sections; a play taken out of the plan leaves the sheet. The plan's wristband is the sheet's calls in sheet order (a play in no section is not on the band), and the printed call sheet follows the sections. A plan with no sheet works as before.
 
 ## AI extraction
 

@@ -8,6 +8,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Db } from "@/db";
 import { gamePlans, plays } from "@/db/schema";
+import { cleanSheet, PlaySheetSchema } from "@/domain/play-sheet";
 import { LOOK_KEY, gamePlan } from "./matchups";
 import { setInstallName, setPlaysInstall } from "@/teach/install-set";
 
@@ -42,6 +43,7 @@ const Patch = z.object({
   theyRun: z.array(z.string().regex(LOOK_KEY)).max(30).optional(),
   notes: z.string().max(4000).optional(),
   playIds: z.array(z.string().uuid()).max(150).optional(),
+  sheet: PlaySheetSchema.optional(),
 });
 
 export async function updatePlan(teamId: string, id: string, patch: unknown, database: Db = db): Promise<GamePlan> {
@@ -52,6 +54,12 @@ export async function updatePlan(teamId: string, id: string, patch: unknown, dat
       ? new Set((await database.select({ id: plays.id }).from(plays).where(and(eq(plays.teamId, teamId), inArray(plays.id, p.playIds)))).map((r) => r.id))
       : new Set<string>();
     p.playIds = [...new Set(p.playIds.filter((x) => ok.has(x)))];
+  }
+  // the sheet only ever holds the plan's plays: a play taken out of the plan leaves the sheet too
+  if (p.playIds || p.sheet) {
+    const current = await getPlan(teamId, id, database);
+    if (!current) throw new Error("That game plan is gone.");
+    p.sheet = cleanSheet(p.sheet ?? current.sheet, p.playIds ?? current.playIds);
   }
   const [row] = await database
     .update(gamePlans)

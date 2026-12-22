@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { callKey, splitCall } from "@/domain/calling";
 import { filterFrom, filterQuery, fits } from "@/domain/facets";
+import { offSheet, sheetOrder } from "@/domain/play-sheet";
 import { cleanTree } from "@/domain/route-tree";
 import { TermsSchema } from "@/domain/terms";
 import { bandOf } from "@/domain/wristband";
@@ -29,15 +30,26 @@ export default async function WristbandPage({ params, searchParams }: PageProps<
   let title: string;
   let from: string;
   let back: { href: string; label: string };
+  let sections: Array<{ name: string; ids: string[] }> | null = null;
   const filter = filterFrom(sp);
   const q = typeof sp.q === "string" ? sp.q : "";
   const query = filterQuery(filter, q);
   if (plan) {
     const byId = new Map(all.map((r) => [r.id, r]));
-    rows = plan.playIds.map((id) => byId.get(id)).filter((r): r is (typeof all)[number] => Boolean(r));
+    // a plan with a play sheet: the band is the sheet's calls, in the order the sheet reads
+    const onSheet = sheetOrder(plan.sheet);
+    const ids = onSheet.length ? onSheet : plan.playIds;
+    rows = ids.map((id) => byId.get(id)).filter((r): r is (typeof all)[number] => Boolean(r));
     title = installNameFor(plan);
-    from = `the game plan vs ${plan.opponent}`;
-    back = { href: `/t/${teamId}/gameplan?plan=${plan.id}`, label: "Back to the game plan" };
+    if (onSheet.length) {
+      const left = offSheet(plan.sheet, plan.playIds).filter((id) => byId.has(id)).length;
+      sections = plan.sheet.sections.filter((s) => s.playIds.length).map((s) => ({ name: s.name, ids: s.playIds }));
+      from = `the play sheet vs ${plan.opponent}${left ? ` (${left} play${left === 1 ? "" : "s"} in the plan ${left === 1 ? "is" : "are"} not on the sheet, so not on the band)` : ""}`;
+      back = { href: `/t/${teamId}/gameplan/sheet?plan=${plan.id}`, label: "Back to the play sheet" };
+    } else {
+      from = `the game plan vs ${plan.opponent}`;
+      back = { href: `/t/${teamId}/gameplan?plan=${plan.id}`, label: "Back to the game plan" };
+    }
   } else {
     rows = all.filter((r) => fits(r.facets, r.name, filter, q));
     const installOnly = filter.install?.length === 1 && filter.install[0] === "in" && Object.keys(filter).length === 1 && !q;
@@ -79,7 +91,7 @@ export default async function WristbandPage({ params, searchParams }: PageProps<
           .
         </p>
       ) : (
-        <WristbandBuilder key={`${wristband.numbersBy}:${band.id}`} teamId={teamId} title={title} calls={calls} initial={wristband} bandId={band.id} terms={terms.success ? terms.data : null} tree={tree} />
+        <WristbandBuilder key={`${wristband.numbersBy}:${band.id}`} teamId={teamId} title={title} calls={calls} initial={wristband} bandId={band.id} sections={sections} terms={terms.success ? terms.data : null} tree={tree} />
       )}
     </div>
   );

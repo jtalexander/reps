@@ -26,6 +26,7 @@ import type { Box } from "@/ingest/boxes";
 import type { Concept } from "@/domain/concepts";
 import type { PlayData } from "@/domain/play";
 import type { CallTags } from "@/domain/call-tags";
+import type { PlaySheet } from "@/domain/play-sheet";
 import type { GoodVs } from "@/domain/matchups";
 import type { Naming } from "@/domain/naming";
 import type { Terms } from "@/domain/terms";
@@ -357,6 +358,8 @@ export const gamePlans = pgTable(
     notes: text().notNull().default(""),
     /** our plays and calls in the plan, in order */
     playIds: jsonb().$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** the game-day play sheet: the coach's sections, each an ordered list of the plan's plays */
+    sheet: jsonb().$type<PlaySheet>().notNull().default({ sections: [] }),
     sentAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
